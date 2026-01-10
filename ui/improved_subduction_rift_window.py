@@ -26,6 +26,7 @@ from core.session import Session, FeatureDataColumn
 from core.worldbuilding.diverge import diverge, divergeTriple
 from core.worldbuilding.rift import rift
 from core.worldbuilding.subduct import subduct
+from core.rotations import write_grot_file
 from ui.models.feature_filter_model import FeatureFilterModel
 from ui.components.process_step_widget import ProcessStepWidget
 from ui.widgets.time_range_widget import TimeRangeWidget
@@ -329,10 +330,8 @@ class RiftingTabWidget(ProcessTabWidget):
             lambda left, right: self.update_step_status(3, True)
         )
 
-        self.generate_mor_checkbox = QCheckBox("Generate Mid Ocean Ridge")
-
-        # params_layout.addWidget(QLabel())
         params_layout.addWidget(self.plate_ids_widget)
+        self.generate_mor_checkbox = QCheckBox("Generate Mid Ocean Ridge")
         params_layout.addWidget(self.generate_mor_checkbox)
 
         # Step 5: Output controls
@@ -355,7 +354,7 @@ class RiftingTabWidget(ProcessTabWidget):
         rotation_output_layout = QFormLayout()
         self.rotation_output_widget = OutputWidget(
             self.session,
-            "PLATES4 Rotation File (*.rot)",
+            "GROT Rotation File (*.grot);;PLATES4 Rotation File (*.rot)",
             enable_topology_generation=False,
         )
         self.rotation_output_widget.pathChange.connect(
@@ -497,6 +496,9 @@ class RiftingTabWidget(ProcessTabWidget):
                 QMessageBox.warning(self, "Invalid Plate IDs", str(e))
                 return
 
+            # Get plate names for GROT metadata
+            left_plate_name, right_plate_name = self.plate_ids_widget.get_plate_names()
+
             if not self.session._rotationModel:
                 QMessageBox.critical(self, "Error", "No rotation model loaded")
                 return
@@ -534,15 +536,59 @@ class RiftingTabWidget(ProcessTabWidget):
 
             rotation_output_path = self.rotation_output_widget.get_output_path()
 
-            if self.rotation_output_widget.should_append() and path.exists(
-                rotation_output_path
-            ):
-                existing_fc = FeatureCollection(rotation_output_path)
-                for feature in result_rc:
-                    existing_fc.add(feature)
-                existing_fc.write(rotation_output_path)
+            # Determine output format based on file extension
+            is_grot_format = rotation_output_path.lower().endswith('.grot')
+
+            if is_grot_format:
+                # Handle GROT format
+                if self.rotation_output_widget.should_append() and path.exists(
+                    rotation_output_path
+                ):
+                    # For append mode, read existing GROT, add new rotations, and rewrite
+                    from core.rotations import read_grot_file
+                    existing_fc, existing_plate_names = read_grot_file(rotation_output_path)
+                    for feature in result_rc:
+                        existing_fc.add(feature)
+
+                    # Create plate names dictionary for GROT metadata
+                    plate_names = {
+                        left_plate_id: left_plate_name,
+                        right_plate_id: right_plate_name,
+                    }
+
+                    write_grot_file(
+                        existing_fc,
+                        rotation_output_path,
+                        title=f"Continental Rifting Rotations",
+                        description=f"Rotations generated from continental rifting at {split_time} Ma",
+                        plate_names=plate_names,
+                        existing_plate_names=existing_plate_names,
+                    )
+                else:
+                    # Create plate names dictionary for GROT metadata
+                    plate_names = {
+                        left_plate_id: left_plate_name,
+                        right_plate_id: right_plate_name,
+                    }
+
+                    write_grot_file(
+                        result_rc,
+                        rotation_output_path,
+                        title=f"Continental Rifting Rotations",
+                        description=f"Rotations generated from continental rifting at {split_time} Ma",
+                        plate_names=plate_names,
+                    )
             else:
-                result_rc.write(rotation_output_path)
+                # Handle traditional ROT format
+                if self.rotation_output_widget.should_append() and path.exists(
+                    rotation_output_path
+                ):
+                    existing_fc = FeatureCollection(rotation_output_path)
+                    for feature in result_rc:
+                        existing_fc.add(feature)
+                    existing_fc.write(rotation_output_path)
+                else:
+                    result_rc.write(rotation_output_path)
 
             self.update_step_status(4, True)
             QMessageBox.information(

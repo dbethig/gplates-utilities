@@ -6,7 +6,7 @@ A widget for entering and validating plate IDs with optional uniqueness validati
 
 from PyQt5.QtCore import pyqtSignal, QTimer
 from PyQt5.QtGui import QIntValidator
-from PyQt5.QtWidgets import QWidget, QFormLayout, QSpinBox, QLabel, QLayout, QVBoxLayout
+from PyQt5.QtWidgets import QWidget, QFormLayout, QSpinBox, QLabel, QLayout, QVBoxLayout, QLineEdit
 from core.session import Session
 
 
@@ -170,9 +170,12 @@ class PlateIdWidget(QWidget):
         self._updating = True
         try:
             self.plate_id_input.setValue(plate_id)
-            self._validate_plate_id(plate_id)
         finally:
             self._updating = False
+
+        # Validate after updating is complete to ensure status label updates
+        if self._validate_plate_id(plate_id):
+            self.plateIdChanged.emit(plate_id)
 
     def is_valid(self) -> bool:
         """Check if current plate ID is valid."""
@@ -183,6 +186,7 @@ class DualPlateIdWidget(QWidget):
     """Widget for entering left and right plate IDs for rifting operations."""
 
     plateIdsChanged = pyqtSignal(int, int)  # left_plate_id, right_plate_id
+    plateNamesChanged = pyqtSignal(str, str)  # left_plate_name, right_plate_name
 
     def __init__(
         self, session: Session, enable_uniqueness_validation: bool = True, parent=None
@@ -213,12 +217,28 @@ class DualPlateIdWidget(QWidget):
         self.left_plate_widget.plateIdChanged.connect(self._emit_plate_ids_changed)
         layout.addWidget(self.left_plate_widget)
 
+        # Left plate name input
+        left_name_layout = QFormLayout()
+        self.left_plate_name = QLineEdit()
+        self.left_plate_name.setPlaceholderText("e.g., North America")
+        self.left_plate_name.textChanged.connect(self._emit_plate_names_changed)
+        left_name_layout.addRow("Left Plate Name:", self.left_plate_name)
+        layout.addLayout(left_name_layout)
+
         # Right plate ID widget
         self.right_plate_widget = PlateIdWidget(
             session, "Right Plate ID", self.enable_uniqueness_validation
         )
         self.right_plate_widget.plateIdChanged.connect(self._emit_plate_ids_changed)
         layout.addWidget(self.right_plate_widget)
+
+        # Right plate name input
+        right_name_layout = QFormLayout()
+        self.right_plate_name = QLineEdit()
+        self.right_plate_name.setPlaceholderText("e.g., South America")
+        self.right_plate_name.textChanged.connect(self._emit_plate_names_changed)
+        right_name_layout.addRow("Right Plate Name:", self.right_plate_name)
+        layout.addLayout(right_name_layout)
 
         self.setLayout(layout)
         self.setMinimumSize(layout.minimumSize())
@@ -237,6 +257,12 @@ class DualPlateIdWidget(QWidget):
             self.right_plate_widget.enable_uniqueness_validation = True
             self.left_plate_widget.enable_uniqueness_validation = True
 
+    def _emit_plate_names_changed(self):
+        """Emit signal when either plate name changes."""
+        left_name = self.left_plate_name.text().strip()
+        right_name = self.right_plate_name.text().strip()
+        self.plateNamesChanged.emit(left_name, right_name)
+
     def get_plate_ids(self) -> tuple[int, int]:
         """Get validated plate IDs."""
         return (
@@ -244,10 +270,24 @@ class DualPlateIdWidget(QWidget):
             self.right_plate_widget.get_plate_id(),
         )
 
+    def get_plate_names(self) -> tuple[str, str]:
+        """Get plate names. Returns 'Left' and 'Right' as defaults if not specified."""
+        left_name = self.left_plate_name.text().strip()
+        right_name = self.right_plate_name.text().strip()
+        return (
+            left_name if left_name else "Left",
+            right_name if right_name else "Right",
+        )
+
     def set_plate_ids(self, left_id: int, right_id: int):
         """Set plate ID values."""
         self.left_plate_widget.set_plate_id(left_id)
         self.right_plate_widget.set_plate_id(right_id)
+
+    def set_plate_names(self, left_name: str, right_name: str):
+        """Set plate name values."""
+        self.left_plate_name.setText(left_name)
+        self.right_plate_name.setText(right_name)
 
     def is_valid(self) -> bool:
         """Check if both plate IDs are valid."""

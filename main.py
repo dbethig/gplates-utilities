@@ -1,5 +1,12 @@
 if __name__ == "__main__":
     import sys
+    import logging
+
+    # Configure logging to see debug output
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(name)s - %(levelname)s - %(message)s'
+    )
 
     from PyQt5.QtWidgets import QApplication
     from PyQt5.QtGui import QIcon
@@ -18,7 +25,7 @@ if __name__ == "__main__":
         pass
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Geological Operations Suite")
+    app.setApplicationName("DEV Geological Operations Suite")
     app.setWindowIcon(QIcon(LOGO_PATH))
     app.setStyle('Fusion')
     # session = Session()

@@ -37,7 +37,7 @@
                         <gml:OrientableCurve gml:orientation="+">
                             <gml:baseCurve>
                                 <gml:LineString>
-                                    <gml:posList gml:dimension="2">27.897391710830565 31.851234802154419 24.441761902261632 30.390916509390408 21.023966398202724 30.328419760310499 15.433421513205891 28.008857217328497 11.763416594220107 25.956156831238228 9.7809004525418572 22.061274012681622 5.6274823562429734 18.33368328853026 2.4465035205594923 17.694802536764197 -1.5618799308825815 16.104028413025379 -4.6007510230156212 13.779896429125021 -10.074859609270719 10.275056303788567 -11.742771217817081 9.5024909182819393 </gml:posList>
+                                    <gml:posList gml:dimension="2">27.897391710830565 31.851234802154419 24.441761902261632 30.390916509390408 21.023966398202724 30.328419760310499 15.433421513205891 28.008857217328497 11.763416594220107 25.956156831238232 9.7809004525418572 22.061274012681622 5.6274823562429734 18.33368328853026 2.4465035205594923 17.694802536764197 -1.5618799308825815 16.104028413025379 -4.6007510230156212 13.779896429125021 -10.074859609270719 10.275056303788567 -11.742771217817081 9.5024909182819393 </gml:posList>
                                 </gml:LineString>
                             </gml:baseCurve>
                         </gml:OrientableCurve>
@@ -85,7 +85,55 @@
                         <gml:OrientableCurve gml:orientation="+">
                             <gml:baseCurve>
                                 <gml:LineString>
-                                    <gml:posList gml:dimension="2">41.518642186321905 -23.477967202392254 39.451111092891061 -22.150696757993803 37.001518119423743 -18.572561917068978 32.49781879003659 -9.9804545716609407 28.052647364228875 -7.3337542787780734 22.85811333538631 -0.51270953288816379 18.46825622220322 2.5889520153269068 16.041188018279314 4.9163996246668962 13.629637840255334 9.7944088679549797 10.484556911833629 13.40516591733086 8.9316375240120873 15.788991171535923 6.3119401484346893 19.412428219810831 </gml:posList>
+                                    <gml:posList gml:dimension="2">41.518642186321905 -23.477967202392254 39.451111092891061 -22.150696757993803 37.001518119423743 -18.572561917068978 32.49781879003659 -9.9804545716609407 28.052647364228875 -7.3337542787780734 22.85811333538631 -0.51270953288816379 18.46825622220322 2.5889520153269068 16.041188018279314 4.9163996246668962 13.629637840255334 9.7944088679549797 10.484556911833629 13.40516591733086 8.9316375240120873 15.788991171535921 6.3119401484346893 19.412428219810831 </gml:posList>
+                                </gml:LineString>
+                            </gml:baseCurve>
+                        </gml:OrientableCurve>
+                    </gpml:value>
+                    <gml:description></gml:description>
+                    <gpml:valueType xmlns:gml="http://www.opengis.net/gml">gml:OrientableCurve</gpml:valueType>
+                </gpml:ConstantValue>
+            </gpml:centerLineOf>
+        </gpml:ContinentalRift>
+    </gml:featureMember>
+    <gml:featureMember>
+        <gpml:ContinentalRift>
+            <gpml:identity>GPlates-6e46a1bc-421b-4750-8aef-04bf0e2da7c1</gpml:identity>
+            <gpml:revision>GPlates-60093db0-f876-4fd2-8315-e215db069918</gpml:revision>
+            <gml:name>Rift 800</gml:name>
+            <gml:validTime>
+                <gml:TimePeriod>
+                    <gml:begin>
+                        <gml:TimeInstant>
+                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">800</gml:timePosition>
+                        </gml:TimeInstant>
+                    </gml:begin>
+                    <gml:end>
+                        <gml:TimeInstant>
+                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">800</gml:timePosition>
+                        </gml:TimeInstant>
+                    </gml:end>
+                </gml:TimePeriod>
+            </gml:validTime>
+            <gpml:geometryImportTime>
+                <gml:TimeInstant>
+                    <gml:timePosition gml:frame="http://gplates.org/TRS/flat">800</gml:timePosition>
+                </gml:TimeInstant>
+            </gpml:geometryImportTime>
+            <gpml:reconstructionPlateId>
+                <gpml:ConstantValue>
+                    <gpml:value>0</gpml:value>
+                    <gml:description></gml:description>
+                    <gpml:valueType xmlns:gpml="http://www.gplates.org/gplates">gpml:plateId</gpml:valueType>
+                </gpml:ConstantValue>
+            </gpml:reconstructionPlateId>
+            <gpml:centerLineOf>
+                <gpml:ConstantValue>
+                    <gpml:value>
+                        <gml:OrientableCurve gml:orientation="+">
+                            <gml:baseCurve>
+                                <gml:LineString>
+                                    <gml:posList gml:dimension="2">16.327952243976572 73.279881758798382 12.056498255182996 72.426720066478453 9.7227999816311232 71.405268938076588 7.8581412585304893 72.492921073622455 4.542829909509817 71.345405735326011 2.0919346308850346 71.102406663424816 -0.56459145805229738 72.313191917548636 -2.8769198078806855 69.946713344935304 -5.4794713959841648 74.445173048356637 -6.5249520217271426 77.917682455671724 -8.6532428321673471 78.856802524613585 -9.6812201751252616 82.432776082972211 -10.158110265356445 84.925061927819755 -11.134261554567944 86.958359904404162 </gml:posList>
                                 </gml:LineString>
                             </gml:baseCurve>
                         </gml:OrientableCurve>

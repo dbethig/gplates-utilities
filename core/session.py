@@ -1,18 +1,25 @@
+import logging
 import os
-from typing import Sequence
+from dataclasses import dataclass
+from typing import Any
 
+import pygplates
 from PyQt5.QtCore import QStringListModel, QModelIndex, Qt
 from PyQt5.QtGui import QStandardItem, QStandardItemModel
 from PyQt5.QtWidgets import QWidget
-import pygplates
-from dataclasses import dataclass
+
+from .constants import FEATURE_MODEL_HEADERS, FEATURE_MODEL_COLUMN_COUNT
+
+logger = logging.getLogger(__name__)
 
 
 class LoadedFeatureCollection:
-    def __init__(self, path, feature_collection) -> None:
-        self.path = path
-        self.feature_collection = feature_collection
-        self.shortname = os.path.basename(path)
+    """Wrapper for a loaded feature collection with path tracking."""
+
+    def __init__(self, path: str, feature_collection: pygplates.FeatureCollection) -> None:
+        self.path: str = path
+        self.feature_collection: pygplates.FeatureCollection = feature_collection
+        self.shortname: str = os.path.basename(path)
 
 
 @dataclass
@@ -46,24 +53,31 @@ class FeatureDataColumn:
     right_plate = 11
 
 
-def extractFeatureDataFromRow(model: QStandardItemModel, row_num: int):
+def extractFeatureDataFromRow(model: QStandardItemModel, row_num: int) -> FeatureData:
+    """Extract feature data from a model row into a FeatureData dataclass.
+
+    Optimized to minimize repeated method calls by caching item references.
+    """
+    # Get all items once to reduce repeated method calls
+    items = [model.item(row_num, col) for col in range(FEATURE_MODEL_COLUMN_COUNT)]
     return FeatureData(
-        model.item(row_num, 0).text(),
-        model.item(row_num, 1).text(),
-        model.item(row_num, 2).text(),
-        model.item(row_num, 3).text(),
-        model.item(row_num, 4).text(),
-        float(model.item(row_num, 5).text()),
-        float(model.item(row_num, 6).text()),
-        model.item(row_num, 7).text(),
-        model.item(row_num, 8).text(),
-        model.item(row_num, 9).text(),
-        model.item(row_num, 10).text(),
-        model.item(row_num, 11).text(),
+        items[0].text(),
+        items[1].text(),
+        items[2].text(),
+        items[3].text(),
+        items[4].text(),
+        float(items[5].text()),
+        float(items[6].text()),
+        items[7].text(),
+        items[8].text(),
+        items[9].text(),
+        items[10].text(),
+        items[11].text(),
     )
 
 
-def extractFeatureDataFromIndices(indices: list[QModelIndex]):
+def extractFeatureDataFromIndices(indices: list[QModelIndex]) -> FeatureData:
+    """Extract feature data from model indices into a FeatureData dataclass."""
     return FeatureData(
         [i for i in indices if i.column() == 0][0],
         [i for i in indices if i.column() == 1][0],
@@ -80,8 +94,11 @@ def extractFeatureDataFromIndices(indices: list[QModelIndex]):
     )
 
 
-def create_feature_item(lfc: LoadedFeatureCollection, feature: pygplates.Feature):
-    feature_item: Sequence[QStandardItem] = []
+def create_feature_item(
+    lfc: LoadedFeatureCollection, feature: pygplates.Feature
+) -> list[QStandardItem]:
+    """Create a list of QStandardItem from a pygplates Feature for the model."""
+    feature_item: list[QStandardItem] = []
 
     feature_item.append(QStandardItem(feature.get_name()))  # Feature Name
     feature_item.append(
@@ -117,23 +134,8 @@ class Session:
 
         self._feature_collection_names = QStringListModel()
         self._feature_model = QStandardItemModel()
-        self._feature_model.setColumnCount(12)
-        self._feature_model.setHorizontalHeaderLabels(
-            [
-                "Feature Name",
-                "Feature Name (ID)",
-                "Feature Type",
-                "Geometry Type",
-                "Plate ID",
-                "Start Time",
-                "End Time",
-                "Feature ID",
-                "Feature Collection",
-                "Reconstruction Method",
-                "Left Plate",
-                "Right Plate",
-            ]
-        )
+        self._feature_model.setColumnCount(FEATURE_MODEL_COLUMN_COUNT)
+        self._feature_model.setHorizontalHeaderLabels(list(FEATURE_MODEL_HEADERS))
 
         self._rotationModel_path: str = ""
         self._rotationModel: pygplates.RotationModel = None
@@ -144,11 +146,15 @@ class Session:
         # TODO: Think about caring about dirty state
         # self._project_dirty: bool = False
 
+        # Project settings for storing user preferences
+        self.project_settings: dict = {}
+
     def reset_project(self) -> None:
         self._project_file = ""
         self.loaded_feature_collections.clear()
         self._rotationModel_path = ""
         self._rotationModel = None
+        self.project_settings = {}
 
         self._feature_collection_names.setStringList([])
         self.reload_features()
@@ -157,21 +163,35 @@ class Session:
         self._project_file = project_file_path
         self._project_path = os.path.dirname(project_file_path)
 
-    def load_rotation_model(self, path):
-        self._rotationModel_path = path
-        self._rotationModel = pygplates.RotationModel(path)
-        self._rotationFeatureCollection = pygplates.FeatureCollection(path)
+    def load_rotation_model(self, path: str) -> None:
+        """Load a rotation model from a file path (.rot or .grot format)."""
+        try:
+            self._rotationModel_path = path
 
-    def soft_reload_rotation_model(self):
+            # Check if it's a GROT file and convert to FeatureCollection
+            if path.lower().endswith('.grot'):
+                from core.rotations import read_grot_file
+                self._rotationFeatureCollection, _ = read_grot_file(path)
+                # RotationModel expects a list of features
+                rotation_features = [f for f in self._rotationFeatureCollection]
+                self._rotationModel = pygplates.RotationModel(rotation_features)
+            else:
+                self._rotationFeatureCollection = pygplates.FeatureCollection(path)
+                self._rotationModel = pygplates.RotationModel(path)
+        except Exception as e:
+            logger.error(f"Error loading rotation model: {e}", exc_info=True)
+            raise
+
+    def soft_reload_rotation_model(self) -> None:
+        """Reload the rotation model from the in-memory feature collection."""
         if self._rotationModel_path == "":
-            # QMessageBox.warning(None, "Error", "Cannot reload uninitialized feature model.")
             return
 
         self._rotationModel = pygplates.RotationModel(self._rotationFeatureCollection)
 
-    def reload_rotation_model(self):
+    def reload_rotation_model(self) -> None:
+        """Reload the rotation model from disk."""
         if self._rotationModel_path == "":
-            # QMessageBox.warning(None, "Error", "Cannot reload uninitialized feature model.")
             return
 
         self._rotationModel = pygplates.RotationModel(self._rotationModel_path)
@@ -179,21 +199,25 @@ class Session:
             self._rotationModel_path
         )
 
-    def get_feature_collection_model(self):
+    def get_feature_collection_model(self) -> QStringListModel:
+        """Get the feature collection names model."""
         return self._feature_collection_names
 
-    def get_feature_model(self):
+    def get_feature_model(self) -> QStandardItemModel:
+        """Get the feature model."""
         return self._feature_model
 
-    def load_feature_collections(self, paths: list[str]) -> None:
-        new_paths = [
-            p
-            for p in paths
-            if len([lfc for lfc in self.loaded_feature_collections if lfc.path == p])
-            == 0
-        ]
+    @property
+    def has_rotation_model(self) -> bool:
+        """Check if a rotation model is loaded."""
+        return self._rotationModel is not None
 
-        if len(new_paths) == 0:
+    def load_feature_collections(self, paths: list[str]) -> None:
+        # Use set for O(1) lookup instead of O(n) list comprehension
+        existing_paths = {lfc.path for lfc in self.loaded_feature_collections}
+        new_paths = [p for p in paths if p not in existing_paths]
+
+        if not new_paths:
             return
 
         for path in new_paths:
@@ -207,7 +231,8 @@ class Session:
             [x.shortname for x in self.loaded_feature_collections]
         )
 
-    def unload_feature_collection(self, shortname):
+    def unload_feature_collection(self, shortname: str) -> None:
+        """Unload a feature collection by its shortname."""
         lfc = next(
             filter(lambda x: x.shortname == shortname, self.loaded_feature_collections),
             None,
@@ -231,25 +256,11 @@ class Session:
         for i in items:
             self._feature_model.removeRow(i.row())
 
-    def reload_features(self):
+    def reload_features(self) -> None:
+        """Reload all feature collections from disk."""
         self._feature_model.removeRows(0, self._feature_model.rowCount())
-        self._feature_model.setColumnCount(12)
-        self._feature_model.setHorizontalHeaderLabels(
-            [
-                "Feature Name",
-                "Feature Name (ID)",
-                "Feature Type",
-                "Geometry Type",
-                "Plate ID",
-                "Start Time",
-                "End Time",
-                "Feature ID",
-                "Feature Collection",
-                "Reconstruction Method",
-                "Left Plate",
-                "Right Plate",
-            ]
-        )
+        self._feature_model.setColumnCount(FEATURE_MODEL_COLUMN_COUNT)
+        self._feature_model.setHorizontalHeaderLabels(list(FEATURE_MODEL_HEADERS))
 
         for lfc in self.loaded_feature_collections:
             lfc.feature_collection = pygplates.FeatureCollection(lfc.path)

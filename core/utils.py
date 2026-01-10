@@ -1,9 +1,11 @@
+import itertools
+
 from pygplates import FeatureCollection, Feature
 from pygplates import PolylineOnSphere, PolygonOnSphere
 
-PartitionResult = PolygonOnSphere.PartitionResult
+from .constants import RECONSTRUCTION_BY_PLATE_ID, HALF_STAGE_METHODS
 
-import itertools
+PartitionResult = PolygonOnSphere.PartitionResult
 
 
 def is_valid(start: float, end: float, trange: tuple[float, float]):
@@ -81,30 +83,14 @@ def generate_time_steps(
 
 
 def get_all_reconstruction_plate_ids(features: list[Feature]) -> set[int]:
-    return set(
-        [
-            f.get_reconstruction_plate_id()
-            for f in features
-            if f.get_reconstruction_method() == "ByPlateId"
-        ]
-        + [
-            f.get_right_plate()
-            for f in features
-            if f.get_reconstruction_method()
-            in [
-                "HalfStageRotation",
-                "HalfStageRotationVersion2",
-                "HalfStageRotationVersion3",
-            ]
-        ]
-        + [
-            f.get_left_plate()
-            for f in features
-            if f.get_reconstruction_method()
-            in [
-                "HalfStageRotation",
-                "HalfStageRotationVersion2",
-                "HalfStageRotationVersion3",
-            ]
-        ]
-    )
+    plate_ids: set[int] = set()
+
+    for f in features:
+        method = f.get_reconstruction_method()
+        if method == RECONSTRUCTION_BY_PLATE_ID:
+            plate_ids.add(f.get_reconstruction_plate_id())
+        elif method in HALF_STAGE_METHODS:
+            plate_ids.add(f.get_right_plate())
+            plate_ids.add(f.get_left_plate())
+
+    return plate_ids

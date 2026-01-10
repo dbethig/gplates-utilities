@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m py_compile:*)",
+      "Bash(find:*)",
+      "Bash(python main.py:*)",
+      "Bash(dir \"c:\\\\Users\\\\DanBettel-Higgins\\\\Documents\\\\AppDev\\\\gplates-utilities\")"
+    ]
+  }
+}

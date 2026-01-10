@@ -120,6 +120,11 @@ class OutputWidget(QWidget):
         if path:
             self.status_label.setText("✓ Output path set")
             self.status_label.setStyleSheet("color: green; font-size: 11px;")
+            self.pathChange.emit(path)
+        else:
+            self.status_label.setText("")
+            self.status_label.setStyleSheet("font-size: 11px;")
+            self.pathChange.emit("")
 
     def should_append(self) -> bool:
         """Check if should append to existing file."""

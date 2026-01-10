@@ -2,102 +2,6 @@
 <gpml:FeatureCollection xmlns:gpml="http://www.gplates.org/gplates" xmlns:gml="http://www.opengis.net/gml" xmlns:xsi="http://www.w3.org/XMLSchema-instance" gpml:version="1.6.0339" xsi:schemaLocation="http://www.gplates.org/gplates ../xsd/gpml.xsd http://www.opengis.net/gml ../../../gml/current/base">
     <gml:featureMember>
         <gpml:Craton>
-            <gpml:identity>GPlates-2d62069a-592f-4ebb-97fb-104dd6a6b858</gpml:identity>
-            <gpml:revision>GPlates-f53596dc-1f1c-441b-8d06-13857d3a2674</gpml:revision>
-            <gml:name>Craton F</gml:name>
-            <gml:validTime>
-                <gml:TimePeriod>
-                    <gml:begin>
-                        <gml:TimeInstant>
-                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantPast</gml:timePosition>
-                        </gml:TimeInstant>
-                    </gml:begin>
-                    <gml:end>
-                        <gml:TimeInstant>
-                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantFuture</gml:timePosition>
-                        </gml:TimeInstant>
-                    </gml:end>
-                </gml:TimePeriod>
-            </gml:validTime>
-            <gpml:reconstructionPlateId>
-                <gpml:ConstantValue>
-                    <gpml:value>100</gpml:value>
-                    <gml:description></gml:description>
-                    <gpml:valueType xmlns:gpml="http://www.gplates.org/gplates">gpml:plateId</gpml:valueType>
-                </gpml:ConstantValue>
-            </gpml:reconstructionPlateId>
-            <gpml:geometryImportTime>
-                <gml:TimeInstant>
-                    <gml:timePosition gml:frame="http://gplates.org/TRS/flat">1000</gml:timePosition>
-                </gml:TimeInstant>
-            </gpml:geometryImportTime>
-            <gpml:outlineOf>
-                <gpml:ConstantValue>
-                    <gpml:value>
-                        <gml:Polygon>
-                            <gml:exterior>
-                                <gml:LinearRing>
-                                    <gml:posList gml:dimension="2">0.12894379350210702 23.862663498914589 -3.7032955176072733 22.446338624209357 -6.4159217530791315 24.182983297963084 -8.4611884313685159 27.744175677274331 -7.7606171138645212 29.544677832752555 -7.2539360664996142 31.612553791705469 -5.7698303447502628 32.788501825860422 -4.1133256360993595 33.443371040692625 -1.9121703017453591 32.363796681984155 0.18883790997904881 30.87468673970718 0.73540352544723109 27.697678469578662 0.91100716842225127 26.670874619062992 0.12894379350210702 23.862663498914589 </gml:posList>
-                                </gml:LinearRing>
-                            </gml:exterior>
-                        </gml:Polygon>
-                    </gpml:value>
-                    <gml:description></gml:description>
-                    <gpml:valueType xmlns:gml="http://www.opengis.net/gml">gml:Polygon</gpml:valueType>
-                </gpml:ConstantValue>
-            </gpml:outlineOf>
-        </gpml:Craton>
-    </gml:featureMember>
-    <gml:featureMember>
-        <gpml:Craton>
-            <gpml:identity>GPlates-b9895a6f-1c8b-46a9-8115-7a5610a41b99</gpml:identity>
-            <gpml:revision>GPlates-2331be96-d6da-497b-9b5f-e06de8fb0dea</gpml:revision>
-            <gml:name>Craton G</gml:name>
-            <gml:validTime>
-                <gml:TimePeriod>
-                    <gml:begin>
-                        <gml:TimeInstant>
-                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">1000</gml:timePosition>
-                        </gml:TimeInstant>
-                    </gml:begin>
-                    <gml:end>
-                        <gml:TimeInstant>
-                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantFuture</gml:timePosition>
-                        </gml:TimeInstant>
-                    </gml:end>
-                </gml:TimePeriod>
-            </gml:validTime>
-            <gpml:reconstructionPlateId>
-                <gpml:ConstantValue>
-                    <gpml:value>100</gpml:value>
-                    <gml:description></gml:description>
-                    <gpml:valueType xmlns:gpml="http://www.gplates.org/gplates">gpml:plateId</gpml:valueType>
-                </gpml:ConstantValue>
-            </gpml:reconstructionPlateId>
-            <gpml:geometryImportTime>
-                <gml:TimeInstant>
-                    <gml:timePosition gml:frame="http://gplates.org/TRS/flat">1000</gml:timePosition>
-                </gml:TimeInstant>
-            </gpml:geometryImportTime>
-            <gpml:outlineOf>
-                <gpml:ConstantValue>
-                    <gpml:value>
-                        <gml:Polygon>
-                            <gml:exterior>
-                                <gml:LinearRing>
-                                    <gml:posList gml:dimension="2">3.428197576244107 46.331052486169 1.4272699059670693 43.555835439335929 -0.56283064823947859 41.848479691389308 -8.3594770391320168 41.584429384725787 -11.23054708979307 39.137065865310511 -14.396025891096546 40.203457998946874 -14.440660684183507 44.97310172677895 -12.793283854397748 49.68720030208614 -9.6467601205598807 51.389141553724244 -5.9067578560571423 52.544381347600556 -2.7496822709170297 52.475505364344592 0.92699520840651695 53.092905232896705 2.4663329835610095 52.024830277764387 3.565898379918548 49.726934413954233 4.003466427201495 48.216463543916305 3.428197576244107 46.331052486169 </gml:posList>
-                                </gml:LinearRing>
-                            </gml:exterior>
-                        </gml:Polygon>
-                    </gpml:value>
-                    <gml:description></gml:description>
-                    <gpml:valueType xmlns:gml="http://www.opengis.net/gml">gml:Polygon</gpml:valueType>
-                </gpml:ConstantValue>
-            </gpml:outlineOf>
-        </gpml:Craton>
-    </gml:featureMember>
-    <gml:featureMember>
-        <gpml:Craton>
             <gpml:identity>GPlates-9c54ba1e-f8a5-4083-ad51-49d4ff88fcfd</gpml:identity>
             <gpml:revision>GPlates-cf64ccbb-8bd3-44a0-84f6-561053d7f318</gpml:revision>
             <gml:name>Craton E</gml:name>
@@ -181,7 +85,7 @@
                         <gml:Polygon>
                             <gml:exterior>
                                 <gml:LinearRing>
-                                    <gml:posList gml:dimension="2">1.4592382799292833 -17.431755763553824 -0.39498413633531243 -19.325110419683725 -3.1069562098545385 -21.006411678340655 -4.5869218202332336 -20.257705288570286 -6.7319369413885166 -18.342227829110165 -7.098767951612972 -16.127691104082434 -6.3940867781670931 -10.227398780182916 -4.5820218730200155 -6.8253527628237132 -2.9455827523327334 -7.0754978006585354 -1.8081694116513778 -7.9499629261885287 -1.5336518778334614 -9.6525462671768292 -1.0508917961307207 -11.801881505226069 -0.12035552687837717 -13.694472163980494 1.4249358297882051 -14.579622694726176 1.8006422126915078 -15.893979552351063 1.4592382799292833 -17.431755763553824 </gml:posList>
+                                    <gml:posList gml:dimension="2">1.4592382799292833 -17.431755763553824 -0.39498413633531243 -19.325110419683725 -3.1069562098545385 -21.006411678340655 -4.5869218202332336 -20.257705288570286 -6.7319369413885166 -18.342227829110165 -7.098767951612972 -16.127691104082434 -6.3940867781670931 -10.227398780182916 -4.5820218730200155 -6.8253527628237132 -2.9455827523327334 -7.0754978006585345 -1.8081694116513778 -7.9499629261885287 -1.5336518778334614 -9.6525462671768292 -1.0508917961307207 -11.801881505226071 -0.12035552687837717 -13.694472163980492 1.4249358297882051 -14.579622694726179 1.8006422126915078 -15.893979552351066 1.4592382799292833 -17.431755763553824 </gml:posList>
                                 </gml:LinearRing>
                             </gml:exterior>
                         </gml:Polygon>
@@ -229,7 +133,7 @@
                         <gml:Polygon>
                             <gml:exterior>
                                 <gml:LinearRing>
-                                    <gml:posList gml:dimension="2">15.242303190368942 -5.3800041988448912 12.4591351119966 -6.7786716558852653 10.077333602066968 -4.5159315492460497 7.1742693389791574 -3.3935235547706415 3.8660393577052625 -0.75416684946595525 0.7566999828747869 5.6113831344323932 -1.3341636497874549 8.5519292363658828 1.0512846887055107 11.679504015661154 4.0329624404305422 13.363962620751456 6.9502645697725223 13.725602116610505 9.042683624244594 12.608185825156243 11.416456838436792 10.111575503312071 13.653192485549345 6.8057183534729262 16.417836672338154 -1.3062760176664268 15.242303190368942 -5.3800041988448912 </gml:posList>
+                                    <gml:posList gml:dimension="2">15.242303190368938 -5.3800041988448912 12.4591351119966 -6.7786716558852653 10.077333602066968 -4.5159315492460497 7.1742693389791574 -3.393523554770641 3.8660393577052625 -0.75416684946595525 0.7566999828747869 5.6113831344323932 -1.3341636497874549 8.5519292363658828 1.0512846887055107 11.679504015661154 4.0329624404305422 13.363962620751456 6.9502645697725223 13.725602116610506 9.042683624244594 12.608185825156243 11.416456838436792 10.111575503312071 13.653192485549345 6.8057183534729262 16.417836672338154 -1.3062760176664265 15.242303190368938 -5.3800041988448912 </gml:posList>
                                 </gml:LinearRing>
                             </gml:exterior>
                         </gml:Polygon>
@@ -277,7 +181,7 @@
                         <gml:Polygon>
                             <gml:exterior>
                                 <gml:LinearRing>
-                                    <gml:posList gml:dimension="2">25.640167374872842 -17.451868640227804 23.226826050623789 -18.952290726428036 21.982771310389932 -17.261847596480209 19.596392276105842 -14.743041071808927 19.532844187443953 -8.994775865498049 19.832907976483231 -6.5345030613903399 22.299081831443676 -6.4666381021242936 24.052414623922953 -5.6283786892859711 25.997673446027811 -7.0201407028090008 26.817912623655317 -9.0493710846080315 26.47653267572592 -14.618381575715565 25.640167374872842 -17.451868640227804 </gml:posList>
+                                    <gml:posList gml:dimension="2">25.640167374872842 -17.451868640227804 23.226826050623789 -18.952290726428036 21.982771310389936 -17.261847596480209 19.596392276105842 -14.743041071808927 19.532844187443953 -8.994775865498049 19.832907976483231 -6.5345030613903399 22.299081831443676 -6.4666381021242945 24.052414623922953 -5.6283786892859711 25.997673446027811 -7.0201407028089999 26.817912623655317 -9.0493710846080333 26.47653267572592 -14.618381575715565 25.640167374872842 -17.451868640227804 </gml:posList>
                                 </gml:LinearRing>
                             </gml:exterior>
                         </gml:Polygon>
@@ -373,7 +277,103 @@
                         <gml:Polygon>
                             <gml:exterior>
                                 <gml:LinearRing>
-                                    <gml:posList gml:dimension="2">25.604061160089433 5.8885712557186443 23.477032986122893 4.9142376109387964 22.37166679327089 5.368414403330223 18.776663294719146 8.1334012076308557 18.859035873487535 11.377764086003717 20.019257251167275 15.885943558324129 21.737736097136711 16.44591295088291 23.290045493109332 15.812284180925927 24.845612230267648 14.696507609775018 24.610600516241053 10.383745764246507 26.146686251480485 9.0916751448964881 26.955373787854583 6.94038235111468 25.604061160089433 5.8885712557186443 </gml:posList>
+                                    <gml:posList gml:dimension="2">25.604061160089433 5.8885712557186443 23.477032986122893 4.9142376109387964 22.37166679327089 5.368414403330223 18.776663294719146 8.1334012076308539 18.859035873487535 11.377764086003717 20.019257251167275 15.885943558324129 21.737736097136711 16.44591295088291 23.290045493109332 15.812284180925923 24.845612230267648 14.696507609775018 24.610600516241053 10.383745764246507 26.146686251480485 9.0916751448964881 26.955373787854583 6.94038235111468 25.604061160089433 5.8885712557186443 </gml:posList>
+                                </gml:LinearRing>
+                            </gml:exterior>
+                        </gml:Polygon>
+                    </gpml:value>
+                    <gml:description></gml:description>
+                    <gpml:valueType xmlns:gml="http://www.opengis.net/gml">gml:Polygon</gpml:valueType>
+                </gpml:ConstantValue>
+            </gpml:outlineOf>
+        </gpml:Craton>
+    </gml:featureMember>
+    <gml:featureMember>
+        <gpml:Craton>
+            <gpml:identity>GPlates-ffbbb09b-bb9d-4418-9110-682713fbd1e9</gpml:identity>
+            <gpml:revision>GPlates-df272b66-ac4c-4fa6-b7bf-2d76e5384325</gpml:revision>
+            <gml:name>Craton G</gml:name>
+            <gml:validTime>
+                <gml:TimePeriod>
+                    <gml:begin>
+                        <gml:TimeInstant>
+                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantPast</gml:timePosition>
+                        </gml:TimeInstant>
+                    </gml:begin>
+                    <gml:end>
+                        <gml:TimeInstant>
+                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantFuture</gml:timePosition>
+                        </gml:TimeInstant>
+                    </gml:end>
+                </gml:TimePeriod>
+            </gml:validTime>
+            <gpml:geometryImportTime>
+                <gml:TimeInstant>
+                    <gml:timePosition gml:frame="http://gplates.org/TRS/flat">1000</gml:timePosition>
+                </gml:TimeInstant>
+            </gpml:geometryImportTime>
+            <gpml:reconstructionPlateId>
+                <gpml:ConstantValue>
+                    <gpml:value>500</gpml:value>
+                    <gml:description></gml:description>
+                    <gpml:valueType xmlns:gpml="http://www.gplates.org/gplates">gpml:plateId</gpml:valueType>
+                </gpml:ConstantValue>
+            </gpml:reconstructionPlateId>
+            <gpml:outlineOf>
+                <gpml:ConstantValue>
+                    <gpml:value>
+                        <gml:Polygon>
+                            <gml:exterior>
+                                <gml:LinearRing>
+                                    <gml:posList gml:dimension="2">3.428197576244107 46.331052486169 1.4272699059670693 43.555835439335929 -0.56283064823947859 41.848479691389308 -8.3594770391320168 41.584429384725787 -11.23054708979307 39.137065865310511 -14.396025891096546 40.203457998946874 -14.440660684183507 44.97310172677895 -12.793283854397748 49.68720030208614 -9.6467601205598807 51.389141553724244 -5.9067578560571423 52.544381347600556 -2.7496822709170297 52.475505364344592 0.92699520840651695 53.092905232896705 2.4663329835610095 52.024830277764387 3.565898379918548 49.726934413954233 4.003466427201495 48.216463543916305 3.428197576244107 46.331052486169 </gml:posList>
+                                </gml:LinearRing>
+                            </gml:exterior>
+                        </gml:Polygon>
+                    </gpml:value>
+                    <gml:description></gml:description>
+                    <gpml:valueType xmlns:gml="http://www.opengis.net/gml">gml:Polygon</gpml:valueType>
+                </gpml:ConstantValue>
+            </gpml:outlineOf>
+        </gpml:Craton>
+    </gml:featureMember>
+    <gml:featureMember>
+        <gpml:Craton>
+            <gpml:identity>GPlates-5a65b484-4e61-4b26-8a11-21ebc4b54d35</gpml:identity>
+            <gpml:revision>GPlates-f6041a7c-dfbd-4c54-8228-cbb75bd6d3f6</gpml:revision>
+            <gml:name>Craton F</gml:name>
+            <gml:validTime>
+                <gml:TimePeriod>
+                    <gml:begin>
+                        <gml:TimeInstant>
+                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantPast</gml:timePosition>
+                        </gml:TimeInstant>
+                    </gml:begin>
+                    <gml:end>
+                        <gml:TimeInstant>
+                            <gml:timePosition gml:frame="http://gplates.org/TRS/flat">http://gplates.org/times/distantFuture</gml:timePosition>
+                        </gml:TimeInstant>
+                    </gml:end>
+                </gml:TimePeriod>
+            </gml:validTime>
+            <gpml:geometryImportTime>
+                <gml:TimeInstant>
+                    <gml:timePosition gml:frame="http://gplates.org/TRS/flat">1000</gml:timePosition>
+                </gml:TimeInstant>
+            </gpml:geometryImportTime>
+            <gpml:reconstructionPlateId>
+                <gpml:ConstantValue>
+                    <gpml:value>400</gpml:value>
+                    <gml:description></gml:description>
+                    <gpml:valueType xmlns:gpml="http://www.gplates.org/gplates">gpml:plateId</gpml:valueType>
+                </gpml:ConstantValue>
+            </gpml:reconstructionPlateId>
+            <gpml:outlineOf>
+                <gpml:ConstantValue>
+                    <gpml:value>
+                        <gml:Polygon>
+                            <gml:exterior>
+                                <gml:LinearRing>
+                                    <gml:posList gml:dimension="2">0.12894379350210702 23.862663498914586 -3.7032955176072733 22.446338624209357 -6.4159217530791315 24.182983297963084 -8.4611884313685159 27.744175677274331 -7.7606171138645212 29.544677832752555 -7.2539360664996142 31.612553791705469 -5.7698303447502628 32.788501825860422 -4.1133256360993595 33.443371040692625 -1.9121703017453591 32.363796681984155 0.18883790997904881 30.87468673970718 0.73540352544723109 27.697678469578662 0.91100716842225127 26.670874619062992 0.12894379350210702 23.862663498914586 </gml:posList>
                                 </gml:LinearRing>
                             </gml:exterior>
                         </gml:Polygon>

@@ -24,7 +24,8 @@ from ui.improved_subduction_rift_window import ImprovedSubductionRiftHelperWindo
 from ui.improved_plate_operations_window import ImprovedPlateOperationsWindow
 from ui.improved_rotation_management_window import ImprovedRotationManagementWindow
 from ui.components.operation_summary_widget import OperationSummaryWidget
-from ui.components.welcome_tab_widget import WelcomeTabWidget
+from ui.components.help_tab_widget import HelpTabWidget
+from ui.components.project_welcome_tab_widget import ProjectWelcomeTabWidget
 from util.project_storage import load_project, save_project
 from resources import LOGO_PATH
 
@@ -77,7 +78,8 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
         self.main_tab_widget.setTabsClosable(False)
 
         # Create operation windows
-        self.welcome_tab = WelcomeTabWidget()
+        self.welcome_tab = ProjectWelcomeTabWidget(self.session)
+        self.help_tab = HelpTabWidget()
         self.geological_window = ImprovedSubductionRiftHelperWindow(self.session)
         self.plate_operations_window = ImprovedPlateOperationsWindow(self.session)
         self.rotation_management_window = ImprovedRotationManagementWindow(self.session)
@@ -89,10 +91,11 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
         self.main_tab_widget.addTab(
             self.rotation_management_window, "🔄 Rotation Management"
         )
+        self.main_tab_widget.addTab(self.help_tab, "❓ Help")
 
         # Set tab tooltips
         self.main_tab_widget.setTabToolTip(
-            0, "Overview and quick access to all operations"
+            0, "Project overview and quick actions"
         )
         self.main_tab_widget.setTabToolTip(
             1, "Subduction, rifting, and ocean spreading operations"
@@ -101,11 +104,19 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
             2, "Plate splitting and geometric operations"
         )
         self.main_tab_widget.setTabToolTip(3, "Rotation model creation and management")
+        self.main_tab_widget.setTabToolTip(4, "Operation overview and quick access guide")
 
         layout.addWidget(self.main_tab_widget)
 
         # Connect welcome tab signals
-        self.welcome_tab.operationSelected.connect(self.navigate_to_operation)
+        self.welcome_tab.loadProjectRequested.connect(self.open_project)
+        self.welcome_tab.saveProjectRequested.connect(self.save_project)
+        self.welcome_tab.manageFeatureCollectionsRequested.connect(
+            self.feature_collection_manager.show
+        )
+
+        # Connect help tab signals
+        self.help_tab.operationSelected.connect(self.navigate_to_operation)
 
     def setup_menu_bar(self):
         """Setup menu bar similar to the original MainWindow."""
@@ -156,6 +167,10 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
         rotation_action.triggered.connect(
             lambda: self.main_tab_widget.setCurrentIndex(3)
         )
+        help_action = view_menu.addAction("Help")
+        help_action.triggered.connect(
+            lambda: self.main_tab_widget.setCurrentIndex(4)
+        )
 
         # Help Menu
         help_menu = self.menuBar().addMenu("Help")
@@ -191,6 +206,10 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
             self.main_tab_widget.setCurrentIndex(tab_map[operation_category])
             self.statusBar().showMessage(f"Navigated to {operation_category}")
 
+    def update_welcome_tab(self):
+        """Update the welcome tab to reflect current project state."""
+        self.welcome_tab.update_project_display()
+
     def update_status(self):
         """Update the status bar with current session information."""
         try:
@@ -201,7 +220,7 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
             )
 
             # Check rotation model
-            has_rotation = "✓" if self.session._rotationModel else "✗"
+            has_rotation = "✓" if self.session.has_rotation_model else "✗"
 
             # Current tab
             current_tab = self.main_tab_widget.tabText(
@@ -219,6 +238,7 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
     def new_project(self):
         """Create a new project."""
         self.session.reset_project()
+        self.update_welcome_tab()
         self.statusBar().showMessage("New project created")
 
     @pyqtSlot()
@@ -232,11 +252,18 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
         if not load_project(self.session, file_name):
             QMessageBox.critical(self, "Error", "Error occurred loading project file.")
         else:
+            # Reload settings in rotation management window after project loads
+            self.rotation_management_window.reload_settings()
+            self.update_welcome_tab()
             self.statusBar().showMessage(f"Project loaded: {path.basename(file_name)}")
 
     @pyqtSlot()
     def save_project(self):
         """Save the current project."""
+        # Save the project info from welcome tab inputs to session before saving
+        if self.session._project_file:
+            self.welcome_tab.save_project_info_to_session()
+
         file_name: str = ""
         if self.session._project_file:
             file_name = self.session._project_file
@@ -247,9 +274,15 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
 
         if not file_name:
             return
+
+        # Save project info even for new projects
+        self.welcome_tab.save_project_info_to_session()
+
         if not save_project(self.session, file_name):
             QMessageBox.critical(self, "Error", "Error occurred saving project file.")
         else:
+            self.session.set_project(file_name)
+            self.update_welcome_tab()
             self.statusBar().showMessage(f"Project saved: {path.basename(file_name)}")
 
     @pyqtSlot()
@@ -265,6 +298,7 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
             return
 
         self.session.load_feature_collections(fc_filepaths)
+        self.update_welcome_tab()
         self.statusBar().showMessage(
             f"Loaded {len(fc_filepaths)} feature collection(s)"
         )
@@ -276,10 +310,11 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
             self,
             "Open Rotation Model",
             self.session._project_path if self.session._project_path else ".",
-            "PLATES4 rotation (*.rot)",
+            "All Rotation Files (*.grot *.rot);;GROT Rotation File (*.grot);;PLATES4 Rotation File (*.rot)",
         )
         if file_name:
             self.session.load_rotation_model(file_name)
+            self.update_welcome_tab()
             self.statusBar().showMessage(
                 f"Rotation model loaded: {path.basename(file_name)}"
             )
@@ -362,9 +397,9 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
         - "Plate ID exists": Choose a unique plate ID when creating new plates
         
         File Formats:
-        
+
         - Features: GPlates Markup Language (.gpml)
-        - Rotations: PLATES4 Rotation File (.rot)
+        - Rotations: GROT Rotation File (.grot) or PLATES4 Rotation File (.rot)
         """
         )
 

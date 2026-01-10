@@ -1,0 +1,60 @@
+[project]
+name = "gplates-utilities"
+version = "0.3.0"
+description = "A geological modeling toolkit for GPlates plate tectonic simulations"
+readme = "README.md"
+license = {text = "GPL-3.0"}
+requires-python = ">=3.13"
+authors = [
+    {name = "mochi-moshi"}
+]
+keywords = ["gplates", "geology", "plate-tectonics", "worldbuilding"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "numpy>=2.3.3",
+    "pygplates>=1.0.0",
+    "PyQt5>=5.15.11",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy",
+    "ruff",
+    "pytest",
+]
+
+[project.urls]
+Repository = "https://github.com/mochi-moshi/gplates-utilities"
+
+[project.scripts]
+gplates-utilities = "main:main"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["core*", "ui*", "util*", "resources*"]
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

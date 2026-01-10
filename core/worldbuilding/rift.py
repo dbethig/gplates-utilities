@@ -487,7 +487,7 @@ def _split_polygon_features(
     geometry: PolygonOnSphere,
     rift_geometry: PolylineOnSphere,
     feature_name: str,
-    feature_start: float,
+    feature_end: float,
     split_time: float,
     old_plate_id: int,
     left_plate_id: int,
@@ -531,7 +531,7 @@ def _split_polygon_features(
                         f"{feature_name} Left",
                         left_plate_id,
                         old_plate_id,
-                        valid_time=(split_time, feature_start),
+                        valid_time=(split_time, feature_end),
                         rotation_model=rotation_model,
                         split_time=split_time,
                     )
@@ -543,7 +543,7 @@ def _split_polygon_features(
                         f"{feature_name} Right",
                         right_plate_id,
                         old_plate_id,
-                        valid_time=(split_time, feature_start),
+                        valid_time=(split_time, feature_end),
                         rotation_model=rotation_model,
                         split_time=split_time,
                     )

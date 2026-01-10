@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (
     QLayout,
 )
 
+from core.constants import RECONSTRUCTION_BY_PLATE_ID
 from core.session import Session, FeatureDataColumn, extractFeatureDataFromRow
 from ui.models.feature_filter_model import FeatureFilterModel
 from ui.delegates.time_decorator_delegate import TimeDecoratorDelegate
@@ -173,7 +174,7 @@ class FeatureSelectorWidget(QWidget):
                 selected_main_ids = set()
                 selected_half_ids = set()
                 for data in selected_feature_data:
-                    if data.reconstruction_method == "ByPlateId":
+                    if data.reconstruction_method == RECONSTRUCTION_BY_PLATE_ID:
                         selected_main_ids.add(data.plate_id)
                     else:
                         selected_half_ids.add(data.left_plate)

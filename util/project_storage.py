@@ -1,9 +1,12 @@
 import json
+import logging
 import os
 from typing import List
 
 from core.session import Session
 from util.subpath import is_subpath
+
+logger = logging.getLogger(__name__)
 
 
 def save_project(session: Session, filepath: str) -> bool:
@@ -30,11 +33,16 @@ def save_project(session: Session, filepath: str) -> bool:
     else:
         data["rotation_model"] = session._rotationModel_path
 
+    # Save project settings for rotation metadata and time parameters
+    if hasattr(session, 'project_settings') and session.project_settings:
+        data["project_settings"] = session.project_settings
+
     try:
-        with open(filepath, "w") as file:
+        with open(filepath, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=4)
             return True
-    except:
+    except (IOError, OSError, TypeError, ValueError) as e:
+        logger.error(f"Failed to save project to '{filepath}': {e}")
         return False
 
 
@@ -43,9 +51,10 @@ def load_project(session: Session, filepath: str) -> bool:
     data = {}
 
     try:
-        with open(filepath, "r") as file:
+        with open(filepath, "r", encoding="utf-8") as file:
             data = json.load(file)
-    except:
+    except (IOError, OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
+        logger.error(f"Failed to load project from '{filepath}': {e}")
         return False
 
     # TODO: Actually schema verification
@@ -69,5 +78,11 @@ def load_project(session: Session, filepath: str) -> bool:
     session.load_feature_collections(fc_paths)
     session.load_rotation_model(rotation_model)
     session.set_project(filepath)
+
+    # Load project settings if they exist
+    if "project_settings" in data:
+        session.project_settings = data["project_settings"]
+    else:
+        session.project_settings = {}
 
     return True

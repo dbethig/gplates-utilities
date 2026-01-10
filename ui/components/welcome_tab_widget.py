@@ -25,7 +25,7 @@ class WelcomeTabWidget(QWidget):
 
     def __init__(
         self,
-        title: str = "Geological Operations Suite",
+        title: str = "DEV Geological Operations Suite",
         description: str = None,
         operations_config: list[dict] = None,
         parent=None,

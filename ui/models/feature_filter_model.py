@@ -1,4 +1,6 @@
 from PyQt5.QtCore import QSortFilterProxyModel
+
+from core.constants import RECONSTRUCTION_BY_PLATE_ID, HALF_STAGE_METHODS
 from core.session import extractFeatureDataFromRow
 
 
@@ -24,14 +26,9 @@ class FeatureFilterModel(QSortFilterProxyModel):
             or data.end_time < self._start_time_filter <= data.start_time
         ) and (self._end_time_filter is None or self._end_time_filter < data.start_time)
         valid_id = len(self._id_filter) == 0 or (
-            data.reconstruction_method == "ByPlateId"
+            data.reconstruction_method == RECONSTRUCTION_BY_PLATE_ID
             and data.plate_id in self._id_filter
-            or data.reconstruction_method
-            in [
-                "HalfStageRotation",
-                "HalfStageRotationVersion2",
-                "HalfStageRotationVersion3",
-            ]
+            or data.reconstruction_method in HALF_STAGE_METHODS
             and (
                 data.left_plate in self._id_filter
                 or data.right_plate in self._id_filter

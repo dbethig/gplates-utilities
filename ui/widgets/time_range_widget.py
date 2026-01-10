@@ -114,6 +114,10 @@ class TimeRangeWidget(QWidget):
         try:
             self.start_time.setText(str(start_time))
             self.end_time.setText(str(end_time))
-            self._validate_times()
         finally:
             self._updating = False
+
+        # Validate and emit signal after updating is complete
+        # This ensures the status label updates correctly
+        if self._validate_times():
+            self.timeChanged.emit(start_time, end_time)
