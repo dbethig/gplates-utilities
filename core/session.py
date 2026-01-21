@@ -141,6 +141,7 @@ class Session:
 
         self._project_file: str = ""
         self._project_path: str = ""
+        self._project_data: dict = {}
         # TODO: Think about caring about dirty state
         # self._project_dirty: bool = False
 
@@ -149,6 +150,7 @@ class Session:
         self.loaded_feature_collections.clear()
         self._rotationModel_path = ""
         self._rotationModel = None
+        self._project_data = {}
 
         self._feature_collection_names.setStringList([])
         self.reload_features()
@@ -156,6 +158,18 @@ class Session:
     def set_project(self, project_file_path: str) -> None:
         self._project_file = project_file_path
         self._project_path = os.path.dirname(project_file_path)
+
+    def set_project_data(self, data: dict) -> None:
+        self._project_data = data
+
+    def get_project_value(self, key: str, default=None):
+        return self._project_data.get(key, default)
+
+    def set_project_value(self, key: str, value) -> None:
+        self._project_data[key] = value
+
+    def get_all_project_data(self) -> dict:
+        return self._project_data.copy()
 
     def load_rotation_model(self, path):
         self._rotationModel_path = path

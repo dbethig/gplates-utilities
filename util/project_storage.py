@@ -9,7 +9,10 @@ from util.subpath import is_subpath
 def save_project(session: Session, filepath: str) -> bool:
     project_path = os.path.dirname(filepath)
 
-    data = {}
+    # Start with all existing project data to preserve custom fields
+    data = session.get_all_project_data()
+
+    # Update the core fields with current session state
     fc_paths: List[str] = []
 
     for fc in session.loaded_feature_collections:
@@ -50,24 +53,28 @@ def load_project(session: Session, filepath: str) -> bool:
 
     # TODO: Actually schema verification
 
-    if data["version"] != 1:
+    if data.get("version") != 1:
         # TODO: set error to indicate invalid version
         return False
 
-    fc_paths: List[str] = data["feature_collections"]
+    # Store all project data for flexible access
+    session.set_project_data(data)
+
+    fc_paths: List[str] = data.get("feature_collections", [])
 
     for i in range(len(fc_paths)):
         if os.path.isabs(fc_paths[i]):
             continue
         fc_paths[i] = os.path.join(project_path, fc_paths[i])
 
-    rotation_model: str = data["rotation_model"]
+    rotation_model: str = data.get("rotation_model", "")
 
-    if not os.path.isabs(rotation_model):
+    if rotation_model and not os.path.isabs(rotation_model):
         rotation_model = os.path.join(project_path, rotation_model)
 
     session.load_feature_collections(fc_paths)
-    session.load_rotation_model(rotation_model)
+    if rotation_model:
+        session.load_rotation_model(rotation_model)
     session.set_project(filepath)
 
     return True

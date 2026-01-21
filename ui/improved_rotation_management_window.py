@@ -35,11 +35,21 @@ from core.rotations import (
     create_new_rotation_plate,
     replace_final_rotation,
 )
+from core.grot_file_manager import (
+    GrotFile,
+    RotationPole,
+    MovingPlateRotationSequence,
+    read_grot_file,
+    write_grot_file,
+    add_rotations_to_file,
+    feature_collection_to_rotations,
+)
 from ui.components.process_step_widget import ProcessStepWidget
 from ui.widgets.time_range_widget import TimeRangeWidget
 from ui.widgets.feature_selector_widget import FeatureSelectorWidget
 from ui.widgets.output_widget import OutputWidget
 from ui.base.process_tab_widget import ProcessTabWidget
+from ui.constants import GROT_FILE_FILTER, GPML_FILE_FILTER
 
 from pygplates import FeatureCollection
 import traceback
@@ -89,7 +99,7 @@ class RotationInitializationWidget(ProcessTabWidget):
         self.output_group = QGroupBox("Output")
         self.output_widget = OutputWidget(
             self.session,
-            "PLATES4 Rotation File (*.rot)",
+            GROT_FILE_FILTER,
             enable_topology_generation=False,
         )
         self.output_widget.pathChange.connect(
@@ -181,9 +191,15 @@ class RotationInitializationWidget(ProcessTabWidget):
                 return
 
             # Create rotation model
+            print(f"[INIT] Creating initial rotations from {len(selected_features)} features")
+            print(f"[INIT] Time range: {start_time} to {end_time}")
             result_fc = create_initial_rotations(
                 selected_features, start_time, end_time
             )
+
+            print(f"[INIT] create_initial_rotations returned {len(result_fc)} features")
+            for i, f in enumerate(result_fc):
+                print(f"[INIT]   Feature {i}: type={f.get_feature_type()}, plate_id={f.get_reconstruction_plate_id()}")
 
             if len(result_fc) == 0:
                 QMessageBox.warning(self, "No Results", "No rotation features created")
@@ -192,12 +208,28 @@ class RotationInitializationWidget(ProcessTabWidget):
             # Save results
             output_path = self.output_widget.get_output_path()
 
-            if self.output_widget.should_append():
-                output_fc = FeatureCollection(output_path)
-                output_fc.add(output_fc)
-                output_fc.write(output_path)
-            else:
-                result_fc.write(output_path)
+            # Get plate names from features
+            plate_names = {}
+            for f in selected_features:
+                plate_id = f.get_reconstruction_plate_id()
+                name = f.get_name()
+                if plate_id and name:
+                    plate_names[plate_id] = name
+
+            print(f"[INIT] plate_names collected: {plate_names}")
+
+            # Convert to rotation poles and write to grot file
+            rotations, names = feature_collection_to_rotations(result_fc, plate_names)
+            print(f"[INIT] feature_collection_to_rotations returned {len(rotations)} rotations")
+
+            add_rotations_to_file(
+                output_path,
+                rotations,
+                names,
+                title="Rotation Model",
+                description=f"Rotations initialized from {start_time} to {end_time} Ma",
+                append=self.output_widget.should_append(),
+            )
 
             # Load rotation model if none exists
             if not self.session._rotationModel:
@@ -285,7 +317,7 @@ class PlateCreationWidget(ProcessTabWidget):
         feature_output_layout = QFormLayout()
         self.feature_output_widget = OutputWidget(
             self.session,
-            "GPlates Markup Language (*.gpml)",
+            GPML_FILE_FILTER,
             enable_topology_generation=False,
         )
         self.feature_output_widget.pathChange.connect(
@@ -297,7 +329,7 @@ class PlateCreationWidget(ProcessTabWidget):
         rotation_output_layout = QFormLayout()
         self.rotation_output_widget = OutputWidget(
             self.session,
-            "PLATES4 Rotation File (*.rot)",
+            GROT_FILE_FILTER,
             enable_topology_generation=False,
         )
         self.rotation_output_widget.pathChange.connect(
@@ -433,16 +465,17 @@ class PlateCreationWidget(ProcessTabWidget):
             else:
                 feature_fc.write(feature_path)
 
-            # Handle rotation output
-            if self.rotation_output_widget.should_append() and path.exists(
-                rotation_path
-            ):
-                existing_rc = FeatureCollection(rotation_path)
-                for rotation in rotation_fc:
-                    existing_rc.add(rotation)
-                existing_rc.write(rotation_path)
-            else:
-                rotation_fc.write(rotation_path)
+            # Handle rotation output using grot file manager
+            plate_names = {new_plate_id: f"Plate {new_plate_id}"}
+            rotations, names = feature_collection_to_rotations(rotation_fc, plate_names)
+            add_rotations_to_file(
+                rotation_path,
+                rotations,
+                names,
+                title="Rotation Model",
+                description=f"Plate {new_plate_id} created at split time {split_time} Ma",
+                append=self.rotation_output_widget.should_append(),
+            )
 
             self.update_step_status(3, True)
             QMessageBox.information(
@@ -602,7 +635,7 @@ class RotationMaintenanceWidget(QWidget):
             self,
             "Select Rotation Output File",
             initial_path,
-            "PLATES4 Rotation File (*.rot)",
+            GROT_FILE_FILTER,
         )
 
         if file_path:
@@ -621,9 +654,17 @@ class RotationMaintenanceWidget(QWidget):
                 QMessageBox.warning(self, "Error", "Please select an output file")
                 return
 
-            # Fix final rotation
+            # Fix final rotation and write to grot file
             fixed_fc = replace_final_rotation(self.session._rotationFeatureCollection)
-            fixed_fc.write(output_path)
+            rotations, names = feature_collection_to_rotations(fixed_fc)
+            add_rotations_to_file(
+                output_path,
+                rotations,
+                names,
+                title="Fixed Rotation Model",
+                description="Rotation model with fixed final rotations",
+                append=False,
+            )
 
             QMessageBox.information(
                 self,

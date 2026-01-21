@@ -25,14 +25,22 @@ from PyQt5.QtWidgets import (
 from core.session import Session, FeatureDataColumn
 from core.worldbuilding.diverge import diverge, divergeTriple
 from core.worldbuilding.rift import rift
+from core.worldbuilding.continental_rift import continental_rift, determine_plate_id_from_cratons
 from core.worldbuilding.subduct import subduct
+from core.grot_file_manager import (
+    add_rotations_to_file,
+    replace_sequences_in_file,
+    feature_collection_to_rotations,
+)
 from ui.models.feature_filter_model import FeatureFilterModel
 from ui.components.process_step_widget import ProcessStepWidget
 from ui.widgets.time_range_widget import TimeRangeWidget
 from ui.widgets.feature_selector_widget import FeatureSelectorWidget
+from ui.widgets.craton_assignment_widget import CratonAssignmentWidget
 from ui.widgets.output_widget import OutputWidget
 from ui.widgets.plate_id_widget import DualPlateIdWidget
 from ui.base.process_tab_widget import ProcessTabWidget
+from ui.constants import GROT_FILE_FILTER
 
 from pygplates import FeatureCollection
 import traceback
@@ -355,7 +363,7 @@ class RiftingTabWidget(ProcessTabWidget):
         rotation_output_layout = QFormLayout()
         self.rotation_output_widget = OutputWidget(
             self.session,
-            "PLATES4 Rotation File (*.rot)",
+            GROT_FILE_FILTER,
             enable_topology_generation=False,
         )
         self.rotation_output_widget.pathChange.connect(
@@ -534,15 +542,16 @@ class RiftingTabWidget(ProcessTabWidget):
 
             rotation_output_path = self.rotation_output_widget.get_output_path()
 
-            if self.rotation_output_widget.should_append() and path.exists(
-                rotation_output_path
-            ):
-                existing_fc = FeatureCollection(rotation_output_path)
-                for feature in result_rc:
-                    existing_fc.add(feature)
-                existing_fc.write(rotation_output_path)
-            else:
-                result_rc.write(rotation_output_path)
+            # Convert to rotation poles and write to grot file
+            rotations, names = feature_collection_to_rotations(result_rc)
+            add_rotations_to_file(
+                rotation_output_path,
+                rotations,
+                names,
+                title="Rifting Rotations",
+                description=f"Rotations generated from rifting at {split_time} Ma",
+                append=self.rotation_output_widget.should_append(),
+            )
 
             self.update_step_status(4, True)
             QMessageBox.information(
@@ -558,6 +567,508 @@ class RiftingTabWidget(ProcessTabWidget):
 
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Rifting processing failed:\n{str(e)}")
+            traceback.print_exception(e)
+
+
+class ContinentalRiftingTabWidget(ProcessTabWidget):
+    """Tab for continental rifting with intelligent PlateID assignment based on cratons."""
+
+    def setup_ui(self):
+        content_layout = QVBoxLayout()
+
+        # Workflow steps
+        self.steps = [
+            ProcessStepWidget(1, "Select Rift", "Choose the continental rift feature"),
+            ProcessStepWidget(2, "Set Split Time", "Define when rifting occurs"),
+            ProcessStepWidget(
+                3,
+                "Select Continental Crust",
+                "Choose continental crust features to split",
+            ),
+            ProcessStepWidget(
+                4,
+                "Assign Cratons to Sides",
+                "Assign cratons to left or right side of rift",
+            ),
+            ProcessStepWidget(
+                5,
+                "Review PlateID Assignments",
+                "Review computed PlateIDs for each side",
+            ),
+            ProcessStepWidget(6, "Process & Save", "Execute rifting and save results"),
+        ]
+
+        for step in self.steps:
+            content_layout.addWidget(step)
+
+        # Step 1: Rift selector
+        self.rift_group = QGroupBox("Rift Selection")
+        rift_layout = QVBoxLayout(self.rift_group)
+
+        self.rift_model = FeatureFilterModel()
+        self.rift_model.setGeometryFilter(["PolylineOnSphere"])
+        self.rift_model.setTypeFilter(["ContinentalRift"])
+        self.rift_model.setSourceModel(self.session.get_feature_model())
+
+        self.rift_selection = QComboBox()
+        self.rift_selection.setModel(self.rift_model)
+        self.rift_selection.setModelColumn(FeatureDataColumn.feature_name_and_id)
+        self.rift_selection.setPlaceholderText("Select rift...")
+        self.rift_selection.currentIndexChanged.connect(lambda: self.on_rift_selected())
+
+        rift_layout.addWidget(self.rift_selection)
+
+        # Step 2: Split time
+        self.time_group = QGroupBox("Split Time")
+        time_layout = QFormLayout(self.time_group)
+
+        self.split_time = QLineEdit()
+        self.split_time.setValidator(QDoubleValidator())
+        self.split_time.setPlaceholderText("e.g., 10.0")
+        self.split_time.editingFinished.connect(lambda: self.on_split_time_set())
+
+        time_layout.addRow("Split Time (Ma):", self.split_time)
+
+        # Step 3: Continental crust selection
+        self.crust_group = QGroupBox("Continental Crust Selection")
+        self.crust_selector = FeatureSelectorWidget(self.session, False, True)
+        self.crust_selector.selectionChanged.connect(self.on_crust_selected)
+
+        crust_layout = QVBoxLayout(self.crust_group)
+        crust_layout.addWidget(self.crust_selector)
+
+        # Step 4: Craton assignment
+        self.craton_group = QGroupBox("Craton Assignment")
+        craton_layout = QVBoxLayout(self.craton_group)
+
+        self.craton_widget = CratonAssignmentWidget()
+        self.craton_widget.cratonsAssigned.connect(self.on_cratons_assigned)
+
+        # Button to load cratons
+        self.load_cratons_button = QPushButton("Load Cratons from Session")
+        self.load_cratons_button.clicked.connect(self.load_cratons)
+        self.load_cratons_button.setEnabled(False)
+
+        craton_layout.addWidget(self.load_cratons_button)
+        craton_layout.addWidget(self.craton_widget)
+
+        # Step 5: PlateID review and naming
+        self.review_group = QGroupBox("PlateID Review & Naming")
+        review_layout = QVBoxLayout(self.review_group)
+
+        self.left_plate_label = QLabel("Left side: Not computed")
+        self.left_plate_label.setStyleSheet("padding: 5px; font-size: 12px;")
+        self.right_plate_label = QLabel("Right side: Not computed")
+        self.right_plate_label.setStyleSheet("padding: 5px; font-size: 12px;")
+        self.warnings_label = QLabel("")
+        self.warnings_label.setStyleSheet("padding: 5px; font-size: 11px; color: #d32f2f;")
+        self.warnings_label.setWordWrap(True)
+
+        review_layout.addWidget(QLabel("Computed PlateID assignments:"))
+        review_layout.addWidget(self.left_plate_label)
+        review_layout.addWidget(self.right_plate_label)
+        review_layout.addWidget(self.warnings_label)
+
+        # Swap button for correcting left/right orientation
+        self.swap_sides_button = QPushButton("Swap Left ↔ Right Sides")
+        self.swap_sides_button.setToolTip("Swap the left and right side assignments if they appear backwards")
+        self.swap_sides_button.clicked.connect(self.swap_left_right_sides)
+        self.swap_sides_button.setEnabled(False)
+        review_layout.addWidget(self.swap_sides_button)
+
+        # Name inputs for split features
+        naming_form = QFormLayout()
+        self.left_name_input = QLineEdit()
+        self.left_name_input.setPlaceholderText("Name for left side features")
+        self.right_name_input = QLineEdit()
+        self.right_name_input.setPlaceholderText("Name for right side features")
+
+        naming_form.addRow("Left Side Name:", self.left_name_input)
+        naming_form.addRow("Right Side Name:", self.right_name_input)
+        review_layout.addLayout(naming_form)
+
+        self.generate_mor_checkbox = QCheckBox("Generate Mid Ocean Ridge")
+        review_layout.addWidget(self.generate_mor_checkbox)
+
+        # Step 6: Output controls
+        self.output_group = QGroupBox("Output")
+        output_layout = QVBoxLayout(self.output_group)
+
+        # Feature output
+        feature_output_layout = QFormLayout()
+        self.feature_output_widget = OutputWidget(
+            self.session,
+            "GPlates Markup Language (*.gpml)",
+            enable_topology_generation=False,
+        )
+        self.feature_output_widget.pathChange.connect(
+            lambda: self.validate_and_enable_process()
+        )
+        feature_output_layout.addRow("Feature Output:", self.feature_output_widget)
+
+        # Rotation output
+        rotation_output_layout = QFormLayout()
+        self.rotation_output_widget = OutputWidget(
+            self.session,
+            GROT_FILE_FILTER,
+            enable_topology_generation=False,
+        )
+        self.rotation_output_widget.pathChange.connect(
+            lambda: self.validate_and_enable_process()
+        )
+        rotation_output_layout.addRow("Rotation Output:", self.rotation_output_widget)
+
+        output_layout.addLayout(feature_output_layout)
+        output_layout.addLayout(rotation_output_layout)
+
+        # Process button
+        self.process_button = QPushButton("Process Continental Rifting")
+        self.process_button.clicked.connect(self.process_continental_rifting)
+        self.process_button.setEnabled(False)
+        self.process_button.setStyleSheet(
+            """
+            QPushButton {
+                background-color: #8BC34A;
+                color: white;
+                border: none;
+                padding: 10px 20px;
+                border-radius: 5px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #7CB342;
+            }
+            QPushButton:disabled {
+                background-color: #ccc;
+                color: #999;
+            }
+        """
+        )
+        output_layout.addWidget(self.process_button)
+
+        content_layout.addWidget(self.rift_group)
+        content_layout.addWidget(self.time_group)
+        content_layout.addWidget(self.crust_group)
+        content_layout.addWidget(self.craton_group)
+        content_layout.addWidget(self.review_group)
+        content_layout.addWidget(self.output_group)
+
+        # Set first step as active
+        self.steps[0].set_active(True)
+
+        # Wrap content in scroll area
+        content_widget = QWidget()
+        content_widget.setLayout(content_layout)
+        scroll_area = self.wrap_in_scroll_area(content_widget)
+
+        main_layout = QVBoxLayout()
+        main_layout.addWidget(scroll_area)
+        self.setLayout(main_layout)
+
+    def on_rift_selected(self):
+        has_rift = self.rift_selection.currentIndex() >= 0
+        self.update_step_status(0, has_rift)
+
+        if has_rift:
+            rift_model_index = self.rift_model.index(
+                self.rift_selection.currentIndex(), FeatureDataColumn.feature_id
+            )
+            rift_feature_id = self.rift_model.data(rift_model_index)
+            self.crust_selector.set_excluded_features_filter([rift_feature_id])
+        else:
+            self.crust_selector.set_excluded_features_filter([])
+
+    def on_split_time_set(self):
+        split_time = float(self.split_time.text()) if self.split_time.text() else None
+        self.rift_model.setStartTimeFilter(split_time)
+        self.crust_selector.set_time_filter(None, split_time)
+        self.update_step_status(1, bool(self.split_time.text()))
+
+        # Enable load cratons button once split time is set
+        if self.split_time.text():
+            self.load_cratons_button.setEnabled(True)
+
+    def on_crust_selected(self, count: int):
+        """Handle crust selection changes."""
+        if count > 0:
+            self.update_step_status(2, True)
+
+            # Populate name fields with original feature name
+            selected_features = self.crust_selector.get_selected_features()
+            if selected_features:
+                # Use the first selected feature's name as base
+                base_name = selected_features[0].get_name() or "Continental Crust"
+                self.left_name_input.setText(f"{base_name} Left")
+                self.right_name_input.setText(f"{base_name} Right")
+        else:
+            # Clear name fields if no features selected
+            self.left_name_input.clear()
+            self.right_name_input.clear()
+
+        self.validate_and_enable_process()
+
+    def load_cratons(self):
+        """Load available cratons from session based on split time."""
+        if not self.split_time.text():
+            QMessageBox.warning(self, "Error", "Please set split time first")
+            return
+
+        split_time = float(self.split_time.text())
+
+        # Get all features from session and filter for cratons
+        craton_features = []
+        for lfc in self.session.loaded_feature_collections:
+            for feature in lfc.feature_collection:
+                # Check if it's a craton (you may need to adjust this filter)
+                feature_type = str(feature.get_feature_type())
+                if "Craton" in feature_type or "ContinentalFragment" in feature_type:
+                    # Check if valid at split time
+                    start_time, end_time = feature.get_valid_time()
+                    if start_time >= split_time >= end_time:
+                        craton_features.append(feature)
+
+        if not craton_features:
+            QMessageBox.information(
+                self, "No Cratons", "No craton features found at the specified time"
+            )
+            return
+
+        self.craton_widget.set_available_cratons(craton_features)
+        self.update_step_status(3, False)  # Reset step 4 status
+
+    def on_cratons_assigned(self, left_cratons, right_cratons):
+        """Handle craton assignment changes and update PlateID preview."""
+        # Mark step 4 as complete if any cratons assigned (or none, which is valid)
+        self.update_step_status(3, True)
+
+        # Compute PlateID assignments
+        if not self.session._rotationFeatureCollection:
+            self.left_plate_label.setText("Left side: No rotation model loaded")
+            self.right_plate_label.setText("Right side: No rotation model loaded")
+            self.warnings_label.setText("")
+            return
+
+        left_plate_id, left_is_new, left_metadata = determine_plate_id_from_cratons(
+            left_cratons, self.session._rotationFeatureCollection
+        )
+        right_plate_id, right_is_new, right_metadata = determine_plate_id_from_cratons(
+            right_cratons, self.session._rotationFeatureCollection
+        )
+
+        # Update labels
+        if left_is_new:
+            self.left_plate_label.setText(
+                f"Left side: PlateID {left_plate_id} (NEW - generated)"
+            )
+            self.left_plate_label.setStyleSheet(
+                "padding: 5px; font-size: 12px; color: #1976D2; font-weight: bold;"
+            )
+        else:
+            craton_name = left_metadata.get('craton_name', 'Unknown')
+            self.left_plate_label.setText(
+                f"Left side: PlateID {left_plate_id} (from {craton_name})"
+            )
+            self.left_plate_label.setStyleSheet(
+                "padding: 5px; font-size: 12px; color: #388E3C; font-weight: bold;"
+            )
+
+        if right_is_new:
+            self.right_plate_label.setText(
+                f"Right side: PlateID {right_plate_id} (NEW - generated)"
+            )
+            self.right_plate_label.setStyleSheet(
+                "padding: 5px; font-size: 12px; color: #1976D2; font-weight: bold;"
+            )
+        else:
+            craton_name = right_metadata.get('craton_name', 'Unknown')
+            self.right_plate_label.setText(
+                f"Right side: PlateID {right_plate_id} (from {craton_name})"
+            )
+            self.right_plate_label.setStyleSheet(
+                "padding: 5px; font-size: 12px; color: #388E3C; font-weight: bold;"
+            )
+
+        # Display warnings
+        all_warnings = left_metadata.get('warnings', []) + right_metadata.get('warnings', [])
+        if all_warnings:
+            warnings_text = "Warnings:\n" + "\n".join(all_warnings)
+            self.warnings_label.setText(warnings_text)
+        else:
+            self.warnings_label.setText("")
+
+        # Enable swap button
+        self.swap_sides_button.setEnabled(True)
+
+        self.update_step_status(4, True)
+        self.validate_and_enable_process()
+
+    def swap_left_right_sides(self):
+        """Swap the left and right craton assignments and names."""
+        # Get current assignments from the craton widget
+        left_cratons = self.craton_widget.get_left_cratons()
+        right_cratons = self.craton_widget.get_right_cratons()
+
+        # Clear both sides
+        self.craton_widget.left_list.clear()
+        self.craton_widget.right_list.clear()
+
+        # Swap: add left to right and right to left
+        for craton in left_cratons:
+            plate_id = craton.get_reconstruction_plate_id()
+            name = craton.get_name() or f"Craton {plate_id}"
+            display_text = f"{name} (PlateID: {plate_id})"
+            self.craton_widget.right_list.addItem(display_text)
+
+        for craton in right_cratons:
+            plate_id = craton.get_reconstruction_plate_id()
+            name = craton.get_name() or f"Craton {plate_id}"
+            display_text = f"{name} (PlateID: {plate_id})"
+            self.craton_widget.left_list.addItem(display_text)
+
+        # Swap the names too
+        left_name = self.left_name_input.text()
+        right_name = self.right_name_input.text()
+        self.left_name_input.setText(right_name)
+        self.right_name_input.setText(left_name)
+
+        # Update status
+        self.craton_widget.update_status()
+
+        # Trigger reassignment to update the PlateID preview
+        self.craton_widget.emit_assignment_signal()
+
+    def validate_and_enable_process(self):
+        """Validate inputs and enable process button if ready."""
+        has_rift = self.rift_selection.currentIndex() >= 0
+        has_time = bool(self.split_time.text())
+        has_crust = len(self.crust_selector.get_selected_features()) > 0
+        has_feature_output, _ = self.feature_output_widget.is_valid()
+        has_rotation_output, _ = self.rotation_output_widget.is_valid()
+
+        self.process_button.setEnabled(
+            has_rift
+            and has_time
+            and has_crust
+            and has_feature_output
+            and has_rotation_output
+        )
+
+    def process_continental_rifting(self):
+        """Execute the continental rifting process."""
+        try:
+            # Get selected rift
+            rift_index = self.rift_selection.currentIndex()
+            if rift_index < 0:
+                QMessageBox.warning(self, "Error", "Please select a rift")
+                return
+
+            rift_model_index = self.rift_model.index(
+                rift_index, FeatureDataColumn.feature_id
+            )
+            rift_feature_id = self.rift_model.data(rift_model_index)
+            rift_fc_name = self.rift_model.data(
+                self.rift_model.index(rift_index, FeatureDataColumn.feature_collection)
+            )
+
+            # Find the actual feature
+            rift_fc = next(
+                filter(
+                    lambda x: x.shortname == rift_fc_name,
+                    self.session.loaded_feature_collections,
+                )
+            ).feature_collection
+            rift_feature = rift_fc.get(
+                lambda f: f.get_feature_id().get_string() == rift_feature_id
+            )
+
+            if not rift_feature:
+                QMessageBox.critical(self, "Error", "Could not find selected rift")
+                return
+
+            # Get parameters
+            split_time = float(self.split_time.text())
+            crust_features = self.crust_selector.get_selected_features()
+            cratons_left = self.craton_widget.get_left_cratons()
+            cratons_right = self.craton_widget.get_right_cratons()
+            left_name = self.left_name_input.text() or "Continental Crust Left"
+            right_name = self.right_name_input.text() or "Continental Crust Right"
+
+            if not self.session._rotationFeatureCollection:
+                QMessageBox.critical(self, "Error", "No rotation model loaded")
+                return
+
+            # Process continental rifting
+            result_fc, result_rc = continental_rift(
+                crust_features,
+                rift_feature,
+                cratons_left,
+                cratons_right,
+                self.session._rotationFeatureCollection,
+                split_time,
+                left_name=left_name,
+                right_name=right_name,
+                generate_mor=self.generate_mor_checkbox.isChecked(),
+            )
+
+            if len(result_fc) == 0:
+                QMessageBox.information(
+                    self, "No Results", "Continental rifting processing returned no features"
+                )
+                return
+
+            # Save results
+            feature_output_path = self.feature_output_widget.get_output_path()
+
+            if self.feature_output_widget.should_append() and path.exists(
+                feature_output_path
+            ):
+                existing_fc = FeatureCollection(feature_output_path)
+                for feature in result_fc:
+                    existing_fc.add(feature)
+                existing_fc.write(feature_output_path)
+            else:
+                result_fc.write(feature_output_path)
+
+            rotation_output_path = self.rotation_output_widget.get_output_path()
+
+            # continental_rift() returns ONLY the modified rotation features
+            # Use replace_sequences_in_file to update only those plates while
+            # preserving all other sequences in the file
+            print(f"[CONT-RIFT] result_rc has {len(result_rc)} modified features")
+            for i, f in enumerate(result_rc):
+                try:
+                    trp = f.get_total_reconstruction_pole()
+                    if trp:
+                        fixed, moving, samples = trp
+                        print(f"[CONT-RIFT]   Feature {i}: moving_plate={moving}, fixed_plate={fixed}")
+                    else:
+                        print(f"[CONT-RIFT]   Feature {i}: no total_reconstruction_pole")
+                except Exception as ex:
+                    print(f"[CONT-RIFT]   Feature {i}: error - {ex}")
+
+            rotations, names = feature_collection_to_rotations(result_rc)
+            replace_sequences_in_file(
+                rotation_output_path,
+                rotations,
+                names,
+                title="Continental Rifting Rotations",
+                description=f"Rotations generated from continental rifting at {split_time} Ma",
+            )
+
+            self.update_step_status(5, True)
+            QMessageBox.information(
+                self,
+                "Success",
+                f"Continental rifting processing complete!\n"
+                f"Features saved to: {path.basename(feature_output_path)}\n"
+                f"Rotations saved to: {path.basename(rotation_output_path)}\n"
+                f"Crust features processed: {len(crust_features)}\n"
+                f"Features generated: {len(result_fc)}\n"
+                f"Rotation features: {len(result_rc)}",
+            )
+
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Continental rifting processing failed:\n{str(e)}")
             traceback.print_exception(e)
 
 
@@ -1151,12 +1662,14 @@ class ImprovedSubductionRiftHelperWindow(QWidget):
         # Create tabs
         self.subduction_tab = SubductionTabWidget(self.session)
         self.rifting_tab = RiftingTabWidget(self.session)
+        self.continental_rifting_tab = ContinentalRiftingTabWidget(self.session)
         self.divergence_tab = SimpleDivergenceTabWidget(self.session)
         self.divergence_triple_tab = TripleDivergenceTabWidget(self.session)
 
         # Add tabs with emojis for visual appeal
         self.tab_widget.addTab(self.subduction_tab, "Subduction")
         self.tab_widget.addTab(self.rifting_tab, "Rifting")
+        self.tab_widget.addTab(self.continental_rifting_tab, "Continental Rifting")
         self.tab_widget.addTab(self.divergence_tab, "Ocean Spreading")
         self.tab_widget.addTab(self.divergence_triple_tab, "Triple Juction Spreading")
 
@@ -1167,9 +1680,12 @@ class ImprovedSubductionRiftHelperWindow(QWidget):
         self.tab_widget.setTabToolTip(
             1, "Model continental rifting and plate splitting"
         )
-        self.tab_widget.setTabToolTip(2, "Generate ocean crust from mid-ocean ridges")
         self.tab_widget.setTabToolTip(
-            3, "Generate ocean crust at a triple juciton of mid-ocean ridges"
+            2, "Automate continental rifting with intelligent PlateID management based on cratons"
+        )
+        self.tab_widget.setTabToolTip(3, "Generate ocean crust from mid-ocean ridges")
+        self.tab_widget.setTabToolTip(
+            4, "Generate ocean crust at a triple juciton of mid-ocean ridges"
         )
 
         layout.addWidget(self.tab_widget)

@@ -25,6 +25,7 @@ from ui.improved_plate_operations_window import ImprovedPlateOperationsWindow
 from ui.improved_rotation_management_window import ImprovedRotationManagementWindow
 from ui.components.operation_summary_widget import OperationSummaryWidget
 from ui.components.welcome_tab_widget import WelcomeTabWidget
+from ui.constants import GROT_FILE_FILTER
 from util.project_storage import load_project, save_project
 from resources import LOGO_PATH
 
@@ -276,7 +277,7 @@ class ImprovedGeologicalOperationsWindow(QMainWindow):
             self,
             "Open Rotation Model",
             self.session._project_path if self.session._project_path else ".",
-            "PLATES4 rotation (*.rot)",
+            GROT_FILE_FILTER,
         )
         if file_name:
             self.session.load_rotation_model(file_name)
