@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pygplates import (
     Feature,
     FeatureCollection,
@@ -14,14 +16,29 @@ from .utils import get_all_reconstruction_plate_ids
 
 
 def create_initial_rotations(
-    features: list[Feature], start_time: float, end_time: float
+    features: list[Feature],
+    start_time: float,
+    end_time: float,
+    fixed_plate_id: int = 0,
 ):
+    """
+    Create initial rotation features for the given features.
+
+    Args:
+        features: List of features to create rotations for
+        start_time: Start time in Ma
+        end_time: End time in Ma
+        fixed_plate_id: Fixed/conjugate plate ID (default: 0 for anchor plate)
+
+    Returns:
+        FeatureCollection containing the rotation features
+    """
     plate_ids = get_all_reconstruction_plate_ids(features)
     property_value = GpmlFiniteRotation(FiniteRotation.create_identity_rotation())
     return FeatureCollection(
         [
             Feature.create_total_reconstruction_sequence(
-                0,
+                fixed_plate_id,
                 id,
                 GpmlIrregularSampling(
                     [
@@ -240,3 +257,83 @@ def create_new_rotation_plate(
     rc.add(new_rc)
 
     return fc, rc
+
+
+def change_fixed_plate(
+    rotations: FeatureCollection,
+    moving_plate_ids: list[int],
+    new_fixed_plate_id: int,
+    start_time: Optional[float] = None,
+    end_time: Optional[float] = None,
+) -> FeatureCollection:
+    """
+    Change the fixed/conjugate plate for specified moving plates.
+
+    Args:
+        rotations: Rotation feature collection
+        moving_plate_ids: List of moving plate IDs to modify
+        new_fixed_plate_id: New fixed plate ID (0 for anchor plate)
+        start_time: Optional start time filter (oldest time to include)
+        end_time: Optional end time filter (youngest time to include)
+
+    Returns:
+        Modified FeatureCollection with updated fixed plate references
+    """
+    fc = FeatureCollection()
+
+    for feature in rotations:
+        fixed_id, plate_id, samples = feature.get_total_reconstruction_pole()
+
+        if plate_id in moving_plate_ids:
+            # Filter samples by time if specified
+            if start_time is not None or end_time is not None:
+                filtered_samples = []
+                for sample in samples:
+                    sample_time = sample.get_time()
+                    if start_time is not None and sample_time > start_time:
+                        continue
+                    if end_time is not None and sample_time < end_time:
+                        continue
+                    filtered_samples.append(sample)
+
+                if filtered_samples:
+                    # Create new feature with updated fixed plate and filtered samples
+                    new_feature = Feature.create_total_reconstruction_sequence(
+                        new_fixed_plate_id,
+                        plate_id,
+                        GpmlIrregularSampling(filtered_samples),
+                    )
+                    fc.add(new_feature)
+
+                    # Also keep samples outside the time range with original fixed plate
+                    outside_samples = []
+                    for sample in samples:
+                        sample_time = sample.get_time()
+                        include = False
+                        if start_time is not None and sample_time > start_time:
+                            include = True
+                        if end_time is not None and sample_time < end_time:
+                            include = True
+                        if include:
+                            outside_samples.append(sample)
+
+                    if outside_samples:
+                        original_feature = Feature.create_total_reconstruction_sequence(
+                            fixed_id,
+                            plate_id,
+                            GpmlIrregularSampling(outside_samples),
+                        )
+                        fc.add(original_feature)
+            else:
+                # Change all samples to new fixed plate
+                new_feature = Feature.create_total_reconstruction_sequence(
+                    new_fixed_plate_id,
+                    plate_id,
+                    GpmlIrregularSampling(samples),
+                )
+                fc.add(new_feature)
+        else:
+            # Keep feature unchanged
+            fc.add(feature.clone())
+
+    return fc
