@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QWidget
 from core.session import Session
 from models.feature_table_model import FeatureTableModel
 from ui.feature_collection_manager import FeatureCollectionManager
+from ui.views.split_plates_view import SplitPlatesView
 
 
 class MainWindow(QMainWindow):
@@ -21,8 +22,8 @@ class MainWindow(QMainWindow):
         self._build_menu()
         self._build_toolbar()
 
-        # Placeholder view — will be replaced by Phase 4/5 views
-        self._set_placeholder_view()
+        # Default to the polygon-splitting view
+        self._show_split_plates_view()
 
     # -- Menu ----------------------------------------------------------------
 
@@ -60,16 +61,12 @@ class MainWindow(QMainWindow):
         group.addAction(split_lines)
         group.setExclusive(True)
 
-    # -- View switching (stubs until Phases 4 & 5) ---------------------------
-
-    def _set_placeholder_view(self):
-        self.resize(950, 400)
-        self.setCentralWidget(QWidget())
+    # -- View switching ------------------------------------------------------
 
     @Slot()
     def _show_split_plates_view(self):
-        # Will be implemented in Phase 4
-        self._set_placeholder_view()
+        self.resize(950, 400)
+        self.setCentralWidget(SplitPlatesView(self._session, self._feature_model))
 
     @Slot()
     def _show_split_lines_view(self):

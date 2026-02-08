@@ -1,140 +1,183 @@
-from pygplates import Feature, FeatureCollection, RotationModel, ReconstructSnapshot, reverse_reconstruct
-from pygplates.pygplates import PolygonOnSphere, PolylineOnSphere, PointOnSphere
+"""Split polygon features along a polyline at a given reconstruction time."""
+
+from dataclasses import dataclass
+
+import pygplates
+from pygplates import (
+    Feature,
+    FeatureCollection,
+    ReconstructSnapshot,
+    RotationModel,
+    reverse_reconstruct,
+)
+
 from core.arc_geometry import get_arc_intersection
-from core.metadata import MetaPoint
 
-def split_plate_features(plates: Feature, splitting_feature: Feature, rotation_model: RotationModel, split_time: float) -> FeatureCollection:
-    initial_feature_collection = FeatureCollection(plates)
-    snapshot = ReconstructSnapshot(initial_feature_collection, rotation_model, split_time)
-    splitter_snapshot = ReconstructSnapshot(FeatureCollection(splitting_feature), rotation_model, split_time)
-    snapshot_features = snapshot.get_reconstructed_geometries()
-    splitter_feature = splitter_snapshot.get_reconstructed_geometries()[0]
 
-    new_collection = FeatureCollection()
+@dataclass
+class _MetaPoint:
+    """A line point annotated with whether it falls inside the polygon."""
+    point: pygplates.PointOnSphere
+    is_inside: bool
 
-    for feature in snapshot_features:
-        plates = split_plate_by_line(feature.get_reconstructed_geometry(), splitter_feature.get_reconstructed_geometry())
 
-        if len(plates) == 0:
-            # Ignore making features if we have no plates
+def split_plate_features(
+    plates: list[Feature],
+    splitting_feature: Feature,
+    rotation_model: RotationModel,
+    split_time: float,
+) -> FeatureCollection:
+    """Split *plates* using *splitting_feature* at *split_time*.
+
+    Returns a new FeatureCollection with the resulting fragments,
+    reverse-reconstructed back to present-day coordinates.
+    """
+    plate_fc = FeatureCollection(plates)
+    splitter_fc = FeatureCollection([splitting_feature])
+
+    snapshot = ReconstructSnapshot(plate_fc, rotation_model, split_time)
+    splitter_snapshot = ReconstructSnapshot(splitter_fc, rotation_model, split_time)
+
+    reconstructed_plates = snapshot.get_reconstructed_geometries()
+    splitter_geom = splitter_snapshot.get_reconstructed_geometries()[0].get_reconstructed_geometry()
+
+    result = FeatureCollection()
+
+    for rec in reconstructed_plates:
+        polygons = _split_polygon_by_line(rec.get_reconstructed_geometry(), splitter_geom)
+
+        if not polygons:
             continue
 
-        plate_feature = feature.get_feature()
+        original = rec.get_feature()
+        for i, poly in enumerate(polygons):
+            new_feat = Feature.create_reconstructable_feature(
+                original.get_feature_type(),
+                poly,
+                f"{original.get_name()} [{i}]",
+                reconstruction_plate_id=original.get_reconstruction_plate_id(),
+            )
+            new_feat.set_valid_time(split_time, float("-inf"))
+            result.add(new_feat)
 
-        for new_plate in [
-            Feature.create_reconstructable_feature(plate_feature.get_feature_type(), split_plate, f"{plate_feature.get_name()} [{i}]", reconstruction_plate_id=plate_feature.get_reconstruction_plate_id())
-            for i, split_plate in enumerate(plates)
-            ]:
-            new_plate.set_valid_time(split_time, float("-inf"))
-            new_collection.add(new_plate)
-    
-    reverse_reconstruct(new_collection, rotation_model, split_time)
+    reverse_reconstruct(result, rotation_model, split_time)
+    return result
 
-    return new_collection
 
-def split_plate_by_line(plate: PolygonOnSphere, line: PolylineOnSphere)-> list[PolygonOnSphere]:
-    plate_points = plate.get_points()
-    line_points = line.get_points()
-    meta_points = []
-    intersections = []
+def _split_polygon_by_line(
+    polygon: pygplates.PolygonOnSphere,
+    line: pygplates.PolylineOnSphere,
+) -> list[pygplates.PolygonOnSphere]:
+    """Core geometry: split *polygon* with *line*, returning resulting polygons."""
+    plate_points = list(polygon.get_points())
+    line_points = list(line.get_points())
 
-    for point in line_points:
-        in_plate = plate.is_point_in_polygon(point)
-        meta_points.append(MetaPoint(point, in_plate))
-        if in_plate:
-            if point in plate:
-                intersections.append(point)
+    meta_points = [
+        _MetaPoint(pt, polygon.is_point_in_polygon(pt)) for pt in line_points
+    ]
+    intersections: list[pygplates.PointOnSphere] = []
 
-    new_plate_points: list[PointOnSphere] = plate_points[:]
-    
-    if plate.is_point_in_polygon(meta_points[0].point):
-        if not meta_points[0].point in plate:
-            return [plate]
-    
-    if plate.is_point_in_polygon(meta_points[-1].point):
-        if not meta_points[-1].point in plate:
-            return [plate]
+    # Collect line vertices that are exactly on the polygon boundary
+    for mp in meta_points:
+        if mp.is_inside and mp.point in polygon:
+            intersections.append(mp.point)
 
-    splitting_lines = []
-    current_split_line = []
+    # If the first or last point of the line is inside but NOT on the boundary,
+    # we can't cleanly split — return the polygon unchanged.
+    for endpoint in (meta_points[0], meta_points[-1]):
+        if endpoint.is_inside and endpoint.point not in polygon:
+            return [polygon]
 
-    # NOTE: This is a really rough fix
-    points_with_intersection = []
+    # Walk the line, building splitting sub-lines and inserting intersection
+    # points into the polygon boundary.
+    new_plate_points = plate_points[:]
+    splitting_lines: list[list[pygplates.PointOnSphere]] = []
+    current_split: list[pygplates.PointOnSphere] = []
+    insert_offsets: dict[int, int] = {}  # plate_point_index -> number of inserts after it
 
     for i in range(len(meta_points)):
         m1 = meta_points[i]
         m2 = meta_points[(i + 1) % len(meta_points)]
 
         if m1.is_inside:
-            current_split_line.append(m1.point)
+            current_split.append(m1.point)
 
         if m1.point in intersections:
-            pass
+            pass  # boundary vertex — already tracked
         elif m2.point in intersections:
-            if len(current_split_line) >= 1:
-                current_split_line.append(m2.point)
-                splitting_lines.append(current_split_line)
-                current_split_line = []
+            if current_split:
+                current_split.append(m2.point)
+                splitting_lines.append(current_split)
+                current_split = []
         elif m1.is_inside != m2.is_inside:
+            # Crossing the polygon boundary — find the exact intersection.
             for j in range(len(plate_points)):
                 p1 = plate_points[j]
-                p2 = plate_points[(j+1) % len(plate_points)]
-                intersect = get_arc_intersection(
+                p2 = plate_points[(j + 1) % len(plate_points)]
+                ix = get_arc_intersection(
                     m1.point.to_lat_lon_point(),
                     m2.point.to_lat_lon_point(),
                     p1.to_lat_lon_point(),
-                    p2.to_lat_lon_point()
+                    p2.to_lat_lon_point(),
                 )
-                if intersect:
-                    offset = points_with_intersection.count(p1)
-                    points_with_intersection.append(p1)
+                if ix:
+                    offset = insert_offsets.get(j, 0)
+                    insert_offsets[j] = offset + 1
+                    ix_sphere = ix.to_point_on_sphere()
 
-                    new_plate_points.insert(new_plate_points.index(p1) + 1 + offset, intersect.to_point_on_sphere())
-                    current_split_line.append(intersect.to_point_on_sphere())
-                    if len(current_split_line) > 1:
-                        splitting_lines.append(current_split_line)
-                        current_split_line = []
-                    intersections.append(intersect.to_point_on_sphere())
-    
-    if len(intersections) == 0:
-        return [plate]
+                    new_plate_points.insert(
+                        new_plate_points.index(p1) + 1 + offset, ix_sphere
+                    )
+                    current_split.append(ix_sphere)
+                    if len(current_split) > 1:
+                        splitting_lines.append(current_split)
+                        current_split = []
+                    intersections.append(ix_sphere)
 
-    points_traversed = []
-    
-    finished_plates = []
-    plates_in_progress = []
-    current_plate = []
-    
-    if len(current_split_line) != 0:
-        splitting_lines.append(current_split_line)
-    
+    if not intersections:
+        return [polygon]
+
+    if current_split:
+        splitting_lines.append(current_split)
+
+    # Walk the augmented polygon points, switching between plates at
+    # intersection points using the splitting sub-lines.
+    finished: list[list[pygplates.PointOnSphere]] = []
+    in_progress: list[list[pygplates.PointOnSphere]] = []
+    current: list[pygplates.PointOnSphere] = []
+    traversed: set[int] = set()  # track by id() to handle duplicate coords
+
     for point in new_plate_points:
         if point in intersections:
-            splitting_line = next(filter(lambda l: point in l, splitting_lines))
-            if point == splitting_line[0]:
-                current_plate.extend(splitting_line)
+            split_line = next((sl for sl in splitting_lines if point in sl), None)
+            if split_line is None:
+                current.append(point)
+                continue
+
+            if point == split_line[0]:
+                current.extend(split_line)
             else:
-                current_plate.extend(reversed(splitting_line))
-            points_traversed.extend(splitting_line)
+                current.extend(reversed(split_line))
 
-            # Change to another plate
-            if current_plate[0] != current_plate[-1]:
-                plates_in_progress.append(current_plate)
+            for sp in split_line:
+                traversed.add(id(sp))
+
+            # Switch to another plate
+            if current[0] != current[-1]:
+                in_progress.append(current)
             else:
-                finished_plates.append(current_plate)
-            current_plate = next(filter(lambda plate: plate[-1] == point, plates_in_progress), [ point ])
-            if current_plate in plates_in_progress:
-                plates_in_progress.remove(current_plate)
-        elif not point in points_traversed:
-            current_plate.append(point)
-            points_traversed.append(point)
-    finished_plates.append(current_plate)
+                finished.append(current)
 
-    for p in plates_in_progress:
-        finished_plates.append(p)
+            current = next(
+                (p for p in in_progress if p[-1] == point), [point]
+            )
+            if current in in_progress:
+                in_progress.remove(current)
+        elif id(point) not in traversed:
+            current.append(point)
+            traversed.add(id(point))
 
-    output_plates = []
-    for plate in finished_plates:
-        output_plates.append(PolygonOnSphere(plate))
+    finished.append(current)
+    finished.extend(in_progress)
 
-    return output_plates
+    return [pygplates.PolygonOnSphere(pts) for pts in finished if len(pts) >= 3]
