@@ -1,130 +1,128 @@
-import os
-from os.path import dirname
-from typing import Sequence
+"""Central application state — owns data only, no Qt models."""
 
-from PySide6.QtCore import QStringListModel, Qt
-from PySide6.QtGui import QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import QMessageBox, QWidget
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
 import pygplates
 
 
-class LoadedFeatureCollection():
-    def __init__(self, path, feature_collection) -> None:
-        self.path = path
-        self.feature_collection = feature_collection
-        self.shortname = os.path.basename(path)
+@dataclass
+class LoadedFeatureCollection:
+    """A feature collection loaded from disk."""
+
+    path: str
+    feature_collection: pygplates.FeatureCollection
+    shortname: str = ""
+
+    def __post_init__(self):
+        if not self.shortname:
+            self.shortname = os.path.basename(self.path)
 
 
 class Session:
+    """Holds all application state: loaded collections, rotation model, project info."""
+
     def __init__(self) -> None:
-        self.loaded_feature_collections: list[LoadedFeatureCollection] = []
-        self.windows: list[QWidget] = []
-
-        self._feature_collection_names = QStringListModel()
-        self._feature_model = QStandardItemModel()
-        self._feature_model.setColumnCount(7)
-        self._feature_model.setHorizontalHeaderLabels(["Feature Name", "Feature Type", "Geometry Type", "Plate ID", "Start Time", "End Time", "Feature ID", "Feature Collection"])
-
-        self._rotationModel_path: str = ""
-        self._rotationModel: pygplates.RotationModel = None
-
+        self._collections: list[LoadedFeatureCollection] = []
+        self._rotation_model: pygplates.RotationModel | None = None
+        self._rotation_model_path: str = ""
         self._project_file: str = ""
-        self._project_path: str = ""
-        # TODO: Think about caring about dirty state
-        # self._project_dirty: bool = False
-    
-    def reset_project(self) -> None:
-        self._project_file = ""
-        self.loaded_feature_collections.clear()
-        self._rotationModel_path = ""
-        self._rotationModel = None
+        self._project_dir: str = ""
 
-        self._feature_collection_names.setStringList([])
-        self.reload_features()
+    # -- Properties ----------------------------------------------------------
 
-    def set_project(self, project_file_path: str) -> None:
-        self._project_file = project_file_path
-        self._project_path = os.path.dirname(project_file_path)
+    @property
+    def collections(self) -> list[LoadedFeatureCollection]:
+        return self._collections
 
-    def load_rotation_model(self, path):
-        self._rotationModel_path = path
-        self._rotationModel = pygplates.RotationModel(path)
-    
-    def reload_rotation_model(self):
-        if self._rotationModel_path == "":
-            #QMessageBox.warning(None, "Error", "Cannot reload uninitialized feature model.")
-            return
-        
-        self._rotationModel = pygplates.RotationModel(self._rotationModel_path)
+    @property
+    def collection_names(self) -> list[str]:
+        return [c.shortname for c in self._collections]
 
-    
-    def get_feature_collection_model(self):
-        return self._feature_collection_names
-    
-    def get_feature_model(self):
-        return self._feature_model
-    
-    def load_feature_collections(self, paths: list[str]) -> None:
-        new_paths = [p for p in paths if len([lfc for lfc in self.loaded_feature_collections if lfc.path == p]) == 0]
+    @property
+    def rotation_model(self) -> pygplates.RotationModel | None:
+        return self._rotation_model
 
-        if len(new_paths) == 0:
-            return
-        
+    @property
+    def rotation_model_path(self) -> str:
+        return self._rotation_model_path
+
+    @property
+    def project_file(self) -> str:
+        return self._project_file
+
+    @property
+    def project_dir(self) -> str:
+        return self._project_dir
+
+    @property
+    def all_features(self) -> list[pygplates.Feature]:
+        """Flat list of every feature across all loaded collections."""
+        return [f for c in self._collections for f in c.feature_collection]
+
+    # -- Feature collections -------------------------------------------------
+
+    def load_collections(self, paths: list[str]) -> list[LoadedFeatureCollection]:
+        """Load feature collections from *paths*, skipping already-loaded ones.
+
+        Returns the list of newly loaded collections (empty if all were duplicates).
+        """
+        existing_paths = {c.path for c in self._collections}
+        new_paths = [p for p in paths if p not in existing_paths]
+
+        added: list[LoadedFeatureCollection] = []
         for path in new_paths:
             lfc = LoadedFeatureCollection(path, pygplates.FeatureCollection(path))
-            self.loaded_feature_collections.append(lfc)
-            for feature in lfc.feature_collection:
-                feature_item: Sequence[QStandardItem] = []
+            self._collections.append(lfc)
+            added.append(lfc)
 
-                feature_item.append(QStandardItem(feature.get_name()))                          # Feature Name
-                feature_item.append(QStandardItem(feature.get_feature_type().get_name()))       # Feature Type
-                feature_item.append(QStandardItem(type(feature.get_geometry()).__name__))       # Geometry Type
-                feature_item.append(QStandardItem(str(feature.get_reconstruction_plate_id())))  # Plate ID
-                feature_item.append(QStandardItem(str(feature.get_valid_time()[0])))            # Start Time
-                feature_item.append(QStandardItem(str(feature.get_valid_time()[1])))            # End Time
-                feature_item.append(QStandardItem(feature.get_feature_id().get_string()))       # Feature ID
-                feature_item.append(QStandardItem(lfc.shortname))                               # Feature Collection (shortname)
+        return added
 
-                self._feature_model.appendRow(feature_item)
+    def unload_collection(self, shortname: str) -> bool:
+        """Remove a loaded collection by shortname. Returns True if found."""
+        for i, c in enumerate(self._collections):
+            if c.shortname == shortname:
+                self._collections.pop(i)
+                return True
+        return False
 
-        # Completely update our names model
-        self._feature_collection_names.setStringList([x.shortname for x in self.loaded_feature_collections])
-    
-    def unload_feature_collection(self, shortname):
-        lfc = next(filter(lambda x: x.shortname == shortname, self.loaded_feature_collections), None)
+    def reload_collections(self) -> None:
+        """Re-read every loaded collection from disk."""
+        for c in self._collections:
+            c.feature_collection = pygplates.FeatureCollection(c.path)
 
-        if not lfc:
-            return
-        
-        self.loaded_feature_collections.remove(lfc)
+    # -- Rotation model ------------------------------------------------------
 
-        # Update Feature Collection name model
-        index = self._feature_collection_names.stringList().index(shortname)
-        self._feature_collection_names.removeRow(index)
+    def load_rotation_model(self, path: str) -> None:
+        self._rotation_model_path = path
+        self._rotation_model = pygplates.RotationModel(path)
 
-        # Update Feature Model
-        items = self._feature_model.findItems(shortname, Qt.MatchFlag.MatchFixedString, 7)
-        for i in items:
-            self._feature_model.removeRow(i.row())
-    
-    def reload_features(self):
-        self._feature_model.removeRows(0, self._feature_model.rowCount())
-        self._feature_model.setColumnCount(7)
-        self._feature_model.setHorizontalHeaderLabels(["Feature Name", "Feature Type", "Geometry Type", "Plate ID", "Start Time", "End Time", "Feature ID", "Feature Collection"])
+    def reload_rotation_model(self) -> None:
+        if self._rotation_model_path:
+            self._rotation_model = pygplates.RotationModel(self._rotation_model_path)
 
-        for lfc in self.loaded_feature_collections:
-            lfc.feature_collection = pygplates.FeatureCollection(lfc.path)
+    # -- Project -------------------------------------------------------------
 
-            for feature in lfc.feature_collection:
-                feature_item: Sequence[QStandardItem] = []
+    def set_project(self, filepath: str) -> None:
+        self._project_file = filepath
+        self._project_dir = os.path.dirname(filepath)
 
-                feature_item.append(QStandardItem(feature.get_name()))                          # Feature Name
-                feature_item.append(QStandardItem(feature.get_feature_type().get_name()))       # Feature Type
-                feature_item.append(QStandardItem(type(feature.get_geometry()).__name__))       # Geometry Type
-                feature_item.append(QStandardItem(str(feature.get_reconstruction_plate_id())))  # Plate ID
-                feature_item.append(QStandardItem(str(feature.get_valid_time()[0])))            # Start Time
-                feature_item.append(QStandardItem(str(feature.get_valid_time()[1])))            # End Time
-                feature_item.append(QStandardItem(feature.get_feature_id().get_string()))       # Feature ID
-                feature_item.append(QStandardItem(lfc.shortname))                               # Feature Collection (shortname)
+    def reset(self) -> None:
+        """Clear all state for a new project."""
+        self._collections.clear()
+        self._rotation_model = None
+        self._rotation_model_path = ""
+        self._project_file = ""
+        self._project_dir = ""
 
-                self._feature_model.appendRow(feature_item)
+    # -- Feature lookup helpers ----------------------------------------------
+
+    def find_feature_by_id(self, feature_id: str) -> pygplates.Feature | None:
+        """Find a single feature across all collections by its string ID."""
+        for c in self._collections:
+            for f in c.feature_collection:
+                if f.get_feature_id().get_string() == feature_id:
+                    return f
+        return None

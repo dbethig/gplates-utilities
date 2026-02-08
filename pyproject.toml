@@ -1,0 +1,15 @@
+[project]
+name = "gplates-utilities"
+version = "0.3.0"
+description = "Desktop utilities for working with GPlates plate tectonics software"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "pygplates>=1.0.0",
+    "PySide6>=6.9",
+    "numpy>=2.0",
+]
+
+[project.scripts]
+gplates-utilities = "main:main"
