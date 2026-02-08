@@ -1,124 +1,134 @@
-from PySide6 import QtWidgets
+"""Main application window — menus, toolbar, and view switching."""
+
 from PySide6.QtCore import QSize, Slot
-from PySide6.QtGui import QAction, QActionGroup, QIcon
+from PySide6.QtGui import QActionGroup, QIcon
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QWidget
 
 from core.session import Session
-from ui.feature_collection_loader import FeatureCollectionLoader
-from ui.feature_splitting_window import FeatureSplittingWindow
-from ui.line_splitting_window import LineSplitterWindow
-from util.project_storage import load_project, save_project
+from models.feature_table_model import FeatureTableModel
+from ui.feature_collection_manager import FeatureCollectionManager
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, session: Session):
-        super().__init__()
-
-        self.session = session
+    def __init__(self, session: Session, parent=None):
+        super().__init__(parent)
+        self._session = session
+        self._feature_model = FeatureTableModel(session)
+        self._collection_manager = FeatureCollectionManager(session, self._feature_model)
 
         self.setWindowTitle("GPlates Utilities")
 
-        # Widgets and Sub-Windows
-        self.feature_collection_manager = FeatureCollectionLoader(session)
-        # NOTE: There must be a way to store the central widgets instead of re-initializing them.
+        self._build_menu()
+        self._build_toolbar()
 
-        # File Menu Items
+        # Placeholder view — will be replaced by Phase 4/5 views
+        self._set_placeholder_view()
+
+    # -- Menu ----------------------------------------------------------------
+
+    def _build_menu(self):
         file_menu = self.menuBar().addMenu("File")
 
-        new_project_action = file_menu.addAction("New Project")
-        new_project_action.triggered.connect(self.new_project)
-        load_project_action = file_menu.addAction("Open Project")
-        load_project_action.triggered.connect(self.open_project)
-        save_project_action = file_menu.addAction("Save Project")
-        save_project_action.triggered.connect(self.save_project)
-
+        file_menu.addAction("New Project", self._new_project)
+        file_menu.addAction("Open Project", self._open_project)
+        file_menu.addAction("Save Project", self._save_project)
         file_menu.addSeparator()
-
-        manage_feature_collection_action = file_menu.addAction("Manage Feature Collections")
-        manage_feature_collection_action.triggered.connect(self.feature_collection_manager.show)
-        load_feature_collection_action = file_menu.addAction("Open Feature Collection(s)")
-        load_feature_collection_action.triggered.connect(self.open_feature_collections)
-        load_rotation_model_action = file_menu.addAction("Open Rotation Model")
-        load_rotation_model_action.triggered.connect(self.open_rotation_model)
-
+        file_menu.addAction("Manage Feature Collections", self._show_collection_manager)
+        file_menu.addAction("Open Feature Collection(s)", self._open_collections)
+        file_menu.addAction("Open Rotation Model", self._open_rotation_model)
         file_menu.addSeparator()
+        file_menu.addAction("Reload Files", self._reload_files)
 
-        reload_action = file_menu.addAction("Reload files")
-        reload_action.triggered.connect(self.reload_files)
+    # -- Toolbar -------------------------------------------------------------
 
+    def _build_toolbar(self):
+        toolbar = self.addToolBar("Views")
+        toolbar.setIconSize(QSize(32, 32))
 
-        # Icons
-        feature_split_icon = QIcon("./media/icons/plate_split_256.png")
-        line_split_icon = QIcon("./media/icons/line_split_256.png")
+        split_plates = toolbar.addAction(
+            QIcon("./media/icons/plate_split_256.png"), "Split Plates"
+        )
+        split_plates.triggered.connect(self._show_split_plates_view)
 
-        # Toolbars
-        views_toolbar = self.addToolBar("Views")
-        views_toolbar.setIconSize(QSize(32, 32))
-        split_plates_action = views_toolbar.addAction(feature_split_icon, "Split Plates")
-        split_plates_action.triggered.connect(self.show_feature_split_view)
-        cheese_action = views_toolbar.addAction(line_split_icon, "Split Lines")
-        cheese_action.triggered.connect(self.show_line_split_view)
-        
-        action_group = QActionGroup(self)
-        action_group.addAction(split_plates_action)
-        action_group.addAction(cheese_action)
-        action_group.setExclusive(True)
+        split_lines = toolbar.addAction(
+            QIcon("./media/icons/line_split_256.png"), "Split Lines"
+        )
+        split_lines.triggered.connect(self._show_split_lines_view)
 
-        # Set initial "view"
-        self.show_feature_split_view()
+        group = QActionGroup(self)
+        group.addAction(split_plates)
+        group.addAction(split_lines)
+        group.setExclusive(True)
 
-    @Slot()
-    def new_project(self):
-        self.session.reset_project()
-    
-    @Slot()
-    def open_project(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, "Open Project", ".", "JavaScript Object Notation (*.json)")
-        if not file_name:
-            return
-        if not load_project(self.session, file_name):
-            QMessageBox.critical(self, "Error", "Error occured loading project file.")
-    
-    @Slot()
-    def save_project(self):
-        file_name: str = ""
-        if self.session._project_file:
-            file_name = self.session._project_file
-        else:
-            file_name, _ = QFileDialog.getSaveFileName(self, "Save Project", ".", "JavaScript Object Notation (*.json)")
-        
-        if not file_name:
-            return
-        if not save_project(self.session, file_name):
-            QMessageBox.critical(self, "Error", "Error occured loading project file.")
-    
-    @Slot()
-    def open_feature_collections(self):
-        fc_filepaths, _ = QFileDialog.getOpenFileNames(self, "Open Feature Collection(s)", self.session._project_path if self.session._project_path else ".", "GPlates Markup Language (*.gpml)")
-        if len(fc_filepaths) == 0:
-            return
+    # -- View switching (stubs until Phases 4 & 5) ---------------------------
 
-        self.session.load_feature_collections(fc_filepaths)
-    
-    @Slot()
-    def open_rotation_model(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, "Open Rotation Model", self.session._project_path if self.session._project_path else ".", "PLATES4 rotation (*.rot)")
-        if file_name:
-            self.session.load_rotation_model(file_name)
-    
-    @Slot()
-    def reload_files(self):
-        self.session.reload_features()
-        self.session.reload_rotation_model()
-    
-    @Slot()
-    def show_feature_split_view(self):
-        # TODO: clear any still opened windows
+    def _set_placeholder_view(self):
         self.resize(950, 400)
-        self.setCentralWidget(FeatureSplittingWindow(self.session))
-    
+        self.setCentralWidget(QWidget())
+
     @Slot()
-    def show_line_split_view(self):
-        # TODO: clear any still opened windows
+    def _show_split_plates_view(self):
+        # Will be implemented in Phase 4
+        self._set_placeholder_view()
+
+    @Slot()
+    def _show_split_lines_view(self):
+        # Will be implemented in Phase 5
         self.resize(400, 400)
-        self.setCentralWidget(LineSplitterWindow(self.session))
+        self.setCentralWidget(QWidget())
+
+    # -- File menu slots -----------------------------------------------------
+
+    @Slot()
+    def _new_project(self):
+        self._session.reset()
+        self._feature_model.clear_all()
+        self._collection_manager.refresh_names()
+
+    @Slot()
+    def _open_project(self):
+        # Will be fully wired in Phase 6 (project persistence)
+        pass
+
+    @Slot()
+    def _save_project(self):
+        # Will be fully wired in Phase 6 (project persistence)
+        pass
+
+    @Slot()
+    def _show_collection_manager(self):
+        self._collection_manager.refresh_names()
+        self._collection_manager.show()
+        self._collection_manager.raise_()
+
+    @Slot()
+    def _open_collections(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Open Feature Collection(s)",
+            self._session.project_dir or ".",
+            "GPlates Markup Language (*.gpml)",
+        )
+        if not paths:
+            return
+        added = self._session.load_collections(paths)
+        if added:
+            self._feature_model.add_collections(added)
+            self._collection_manager.refresh_names()
+
+    @Slot()
+    def _open_rotation_model(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open Rotation Model",
+            self._session.project_dir or ".",
+            "PLATES4 rotation (*.rot)",
+        )
+        if path:
+            self._session.load_rotation_model(path)
+
+    @Slot()
+    def _reload_files(self):
+        self._session.reload_collections()
+        self._session.reload_rotation_model()
+        self._feature_model.rebuild()
