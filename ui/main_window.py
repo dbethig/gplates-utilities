@@ -9,6 +9,7 @@ from models.feature_table_model import FeatureTableModel
 from ui.feature_collection_manager import FeatureCollectionManager
 from ui.views.split_lines_view import SplitLinesView
 from ui.views.split_plates_view import SplitPlatesView
+from util.project_storage import load_project, save_project
 
 
 class MainWindow(QMainWindow):
@@ -84,13 +85,30 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _open_project(self):
-        # Will be fully wired in Phase 6 (project persistence)
-        pass
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open Project", ".", "Project files (*.json)"
+        )
+        if not path:
+            return
+        error = load_project(self._session, path)
+        if error:
+            QMessageBox.critical(self, "Error", f"Failed to load project:\n{error}")
+        else:
+            self._feature_model.rebuild()
+            self._collection_manager.refresh_names()
 
     @Slot()
     def _save_project(self):
-        # Will be fully wired in Phase 6 (project persistence)
-        pass
+        filepath = self._session.project_file
+        if not filepath:
+            filepath, _ = QFileDialog.getSaveFileName(
+                self, "Save Project", ".", "Project files (*.json)"
+            )
+        if not filepath:
+            return
+        error = save_project(self._session, filepath)
+        if error:
+            QMessageBox.critical(self, "Error", f"Failed to save project:\n{error}")
 
     @Slot()
     def _show_collection_manager(self):

@@ -1,73 +1,91 @@
+"""Save and load project files (JSON).
+
+Project files store relative paths when possible so projects are portable
+across machines.
+"""
+
+from __future__ import annotations
+
 import json
 import os
-from typing import List
+from typing import TYPE_CHECKING
 
-from core.session import Session
-from util.subpath import is_subpath
+if TYPE_CHECKING:
+    from core.session import Session
+
+PROJECT_VERSION = 1
 
 
-def save_project(session: Session, filepath: str) -> bool:
-    project_path = os.path.dirname(filepath)
+def _to_portable_path(file_path: str, project_dir: str) -> str:
+    """Return a relative path if *file_path* is under *project_dir*, else absolute."""
+    real = os.path.realpath(file_path)
+    base = os.path.realpath(project_dir)
+    if real.startswith(base + os.sep) or real == base:
+        return os.path.relpath(real, base)
+    return file_path
 
-    data = {}
-    fc_paths: List[str] = []
 
-    for fc in session.loaded_feature_collections:
-        if is_subpath(fc.path, project_path):
-            fc_paths.append(os.path.relpath(fc.path, project_path))
-        else:
-            fc_paths.append(fc.path)
-    
-    data["version"] = 1
-    data["feature_collections"] = fc_paths
-    
-    if not session._rotationModel_path:
-        data["rotation_model"] = ""
-    elif is_subpath(session._rotationModel_path, project_path):
-        data["rotation_model"] = os.path.relpath(session._rotationModel_path, project_path)
-    else:
-        data["rotation_model"] = session._rotationModel_path
+def _resolve_path(stored: str, project_dir: str) -> str:
+    """Resolve a possibly-relative path back to absolute."""
+    if os.path.isabs(stored):
+        return stored
+    return os.path.join(project_dir, stored)
+
+
+def save_project(session: Session, filepath: str) -> str | None:
+    """Persist the current session to *filepath*.
+
+    Returns None on success, or an error message string on failure.
+    """
+    project_dir = os.path.dirname(filepath)
+
+    fc_paths = [_to_portable_path(c.path, project_dir) for c in session.collections]
+
+    rot_path = ""
+    if session.rotation_model_path:
+        rot_path = _to_portable_path(session.rotation_model_path, project_dir)
+
+    data = {
+        "version": PROJECT_VERSION,
+        "feature_collections": fc_paths,
+        "rotation_model": rot_path,
+    }
 
     try:
-        with open(filepath, "w") as file:
-            json.dump(data, file, indent=4)
-            return True
-    except:
-        return False
+        with open(filepath, "w") as f:
+            json.dump(data, f, indent=4)
+    except OSError as exc:
+        return str(exc)
 
-def load_project(session: Session, filepath: str) -> bool:
-    project_path = os.path.dirname(filepath)
-    data = {}
-
-    try:
-        with open(filepath, "r") as file:
-            data = json.load(file)
-    except:
-        return False
-    
-    # TODO: Actually schema verification
-    
-    if data["version"] != 1:
-        # TODO: set error to indicate invalid version
-        return False
-    
-    fc_paths: List[str] = data["feature_collections"]
-
-    for i in range(len(fc_paths)):
-        if os.path.isabs(fc_paths[i]):
-            continue
-        fc_paths[i] = os.path.join(project_path, fc_paths[i])
-
-
-    rotation_model: str = data["rotation_model"]
-
-    if not os.path.isabs(rotation_model):
-        rotation_model = os.path.join(project_path, rotation_model)
-    
-    session.load_feature_collections(fc_paths)
-    session.load_rotation_model(rotation_model)
     session.set_project(filepath)
+    return None
 
-    return True
 
-    
+def load_project(session: Session, filepath: str) -> str | None:
+    """Load a project from *filepath* into *session*.
+
+    Returns None on success, or an error message string on failure.
+    """
+    project_dir = os.path.dirname(filepath)
+
+    try:
+        with open(filepath, "r") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        return str(exc)
+
+    version = data.get("version")
+    if version != PROJECT_VERSION:
+        return f"Unsupported project version: {version}"
+
+    fc_paths = [_resolve_path(p, project_dir) for p in data.get("feature_collections", [])]
+    rot_path = data.get("rotation_model", "")
+
+    session.reset()
+    session.load_collections(fc_paths)
+
+    if rot_path:
+        session.load_rotation_model(_resolve_path(rot_path, project_dir))
+
+    session.set_project(filepath)
+    return None
