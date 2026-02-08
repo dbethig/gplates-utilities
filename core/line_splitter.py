@@ -1,124 +1,140 @@
-from typing import List, Tuple
-from pygplates import Feature, FeatureCollection, RotationModel, ReconstructSnapshot, reverse_reconstruct
-from pygplates.pygplates import PolylineOnSphere, PointOnSphere
+"""Split two line features at their intersection points."""
+
+from __future__ import annotations
+
+import pygplates
+from pygplates import (
+    Feature,
+    FeatureCollection,
+    ReconstructSnapshot,
+    RotationModel,
+    reverse_reconstruct,
+)
 
 from core.arc_geometry import get_arc_intersection
 
-def split_line_features(line_a: Feature, line_b: Feature, rotation_model: RotationModel, split_time: float) -> FeatureCollection:
-    initial_feature_collection = FeatureCollection([line_a, line_b])
-    snapshot = ReconstructSnapshot(initial_feature_collection, rotation_model, split_time)
-    snapshot_lines = snapshot.get_reconstructed_geometries()
 
-    new_collection = FeatureCollection()
+def split_line_features(
+    line_a: Feature,
+    line_b: Feature,
+    rotation_model: RotationModel,
+    split_time: float,
+) -> FeatureCollection:
+    """Split two line features at their intersections at *split_time*.
 
-    split_a, split_b = split_lines(snapshot_lines[0].get_reconstructed_geometry(), snapshot_lines[1].get_reconstructed_geometry())
+    Returns a FeatureCollection with all resulting line segments,
+    reverse-reconstructed back to present-day coordinates.
+    """
+    fc = FeatureCollection([line_a, line_b])
+    snapshot = ReconstructSnapshot(fc, rotation_model, split_time)
+    recs = snapshot.get_reconstructed_geometries()
 
-    for idx, line in enumerate(split_a):
-            feature = Feature.create_reconstructable_feature(
-                line_a.get_feature_type(),
-                line,
-                f"{line_a.get_name()} [{idx}]",
-                "",  # description
-                (split_time, line_a.get_valid_time()[1]),
-            )
-            if line_a.get_reconstruction_method() == "ByPlateID":
-                feature.set_reconstruction_plate_id(line_a.get_reconstruction_plate_id())
-            else:
-                # We are dealing with a half-stage rotation
-                feature.set_left_plate(line_a.get_left_plate())
-                feature.set_right_plate(line_a.get_right_plate())
-            
-            feature.set_reconstruction_method(line_a.get_reconstruction_method())
-            new_collection.add(feature)
+    segments_a, segments_b = _split_lines(
+        recs[0].get_reconstructed_geometry(),
+        recs[1].get_reconstructed_geometry(),
+    )
 
-    for idx, line in enumerate(split_b):
-        feature = Feature.create_reconstructable_feature(
-            line_b.get_feature_type(),
-            line,
-            f"{line_b.get_name()} [{idx}]",
-            "",  # description
-            (split_time, line_b.get_valid_time()[1])
-        )
-        if line_b.get_reconstruction_method() == "ByPlateID":
-            feature.set_reconstruction_plate_id(line_b.get_reconstruction_plate_id())
-        else:
-            # We are dealing with a half-stage rotation
-            feature.set_left_plate(line_b.get_left_plate())
-            feature.set_right_plate(line_b.get_right_plate())
-        
-        feature.set_reconstruction_method(line_b.get_reconstruction_method())
-        new_collection.add(feature)
+    result = FeatureCollection()
 
-    reverse_reconstruct(new_collection, rotation_model, split_time)
-    
-    return new_collection
+    for idx, seg in enumerate(segments_a):
+        feat = _create_split_feature(line_a, seg, idx, split_time)
+        result.add(feat)
 
-def split_lines(line_a: PolylineOnSphere, line_b: PolylineOnSphere) -> Tuple[List[PolylineOnSphere], List[PolylineOnSphere]]:
+    for idx, seg in enumerate(segments_b):
+        feat = _create_split_feature(line_b, seg, idx, split_time)
+        result.add(feat)
+
+    reverse_reconstruct(result, rotation_model, split_time)
+    return result
+
+
+def _create_split_feature(
+    original: Feature,
+    geometry: pygplates.PolylineOnSphere,
+    index: int,
+    split_time: float,
+) -> Feature:
+    """Create a new feature that inherits metadata from *original*."""
+    feat = Feature.create_reconstructable_feature(
+        original.get_feature_type(),
+        geometry,
+        f"{original.get_name()} [{index}]",
+        "",
+        (split_time, original.get_valid_time()[1]),
+    )
+
+    if original.get_reconstruction_method() == "ByPlateID":
+        feat.set_reconstruction_plate_id(original.get_reconstruction_plate_id())
+    else:
+        feat.set_left_plate(original.get_left_plate())
+        feat.set_right_plate(original.get_right_plate())
+
+    feat.set_reconstruction_method(original.get_reconstruction_method())
+    return feat
+
+
+def _split_lines(
+    line_a: pygplates.PolylineOnSphere,
+    line_b: pygplates.PolylineOnSphere,
+) -> tuple[list[pygplates.PolylineOnSphere], list[pygplates.PolylineOnSphere]]:
+    """Find intersection points and split both lines at those points."""
     if not line_a or not line_b:
         return [line_a], [line_b]
 
-    intersections = []
+    intersections: list[pygplates.PointOnSphere] = []
 
-    # Find and insert intersections
-    new_a: List[PointOnSphere] = []
-    new_b: List[PointOnSphere] = line_b[:]
+    # Shared vertices that already exist in both lines
+    for pt in line_a:
+        if pt in line_b:
+            intersections.append(pt)
 
-    for point in line_a:
-        if point in line_b:
-            intersections.append(point)
+    # Walk line_a segments, inserting computed intersections into both lines
+    new_a: list[pygplates.PointOnSphere] = []
+    new_b: list[pygplates.PointOnSphere] = list(line_b)
 
     for i in range(len(line_a) - 1):
-        a_1 = line_a[i]
-        a_2 = line_a[i + 1]
+        a1 = line_a[i]
+        a2 = line_a[i + 1]
+        new_a.append(a1)
 
-        new_a.append(a_1)
-
-        if not a_1 in intersections:
+        if a1 not in intersections:
             for j in range(len(line_b) - 1):
-                b_1 = line_b[j]
-                b_2 = line_b[j + 1]
-
-                intersect = get_arc_intersection(
-                    a_1.to_lat_lon_point(),
-                    a_2.to_lat_lon_point(),
-                    b_1.to_lat_lon_point(),
-                    b_2.to_lat_lon_point()
+                b1 = line_b[j]
+                b2 = line_b[j + 1]
+                ix = get_arc_intersection(
+                    a1.to_lat_lon_point(), a2.to_lat_lon_point(),
+                    b1.to_lat_lon_point(), b2.to_lat_lon_point(),
                 )
-                if intersect:
-                    intersections.append(intersect.to_point_on_sphere())
-                    new_a.append(intersect.to_point_on_sphere())
-                    new_b.insert(new_b.index(b_1) + 1, intersect.to_point_on_sphere())
-        
-        if i == len(line_a) - 2:
-            # At the end, make sure to append the last point
-            new_a.append(a_2)
+                if ix:
+                    ix_pt = ix.to_point_on_sphere()
+                    intersections.append(ix_pt)
+                    new_a.append(ix_pt)
+                    new_b.insert(new_b.index(b1) + 1, ix_pt)
 
-    # If no intersections found, return original lines here
-    if len(intersections) == 0:
+    # Don't forget the last point of line_a
+    new_a.append(line_a[-1])
+
+    if not intersections:
         return [line_a], [line_b]
 
-    split_lines_a: List[PolylineOnSphere] = []
-    split_lines_b: List[PolylineOnSphere] = []
+    return _chop(new_a, intersections), _chop(new_b, intersections)
 
-    current_split_line: List[PointOnSphere] = []
 
-    # Split line A by intersections
-    for point in new_a:
-        current_split_line.append(point)
-        if point in intersections:
-            split_lines_a.append(PolylineOnSphere(current_split_line))
-            current_split_line = [point]
-    if len(current_split_line) > 1:
-        split_lines_a.append(PolylineOnSphere(current_split_line))
-    
-    # Split line B by intersections
-    current_split_line = []
-    for point in new_b:
-        current_split_line.append(point)
-        if point in intersections:
-            split_lines_b.append(PolylineOnSphere(current_split_line))
-            current_split_line = [point]
-    if len(current_split_line) > 1:
-        split_lines_b.append(PolylineOnSphere(current_split_line))
-    
-    return split_lines_a, split_lines_b
+def _chop(
+    points: list[pygplates.PointOnSphere],
+    intersections: list[pygplates.PointOnSphere],
+) -> list[pygplates.PolylineOnSphere]:
+    """Split a list of points into polyline segments at each intersection."""
+    segments: list[pygplates.PolylineOnSphere] = []
+    current: list[pygplates.PointOnSphere] = []
+
+    for pt in points:
+        current.append(pt)
+        if pt in intersections and len(current) > 1:
+            segments.append(pygplates.PolylineOnSphere(current))
+            current = [pt]
+
+    if len(current) > 1:
+        segments.append(pygplates.PolylineOnSphere(current))
+
+    return segments

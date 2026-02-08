@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QWidget
 from core.session import Session
 from models.feature_table_model import FeatureTableModel
 from ui.feature_collection_manager import FeatureCollectionManager
+from ui.views.split_lines_view import SplitLinesView
 from ui.views.split_plates_view import SplitPlatesView
 
 
@@ -70,9 +71,8 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _show_split_lines_view(self):
-        # Will be implemented in Phase 5
         self.resize(400, 400)
-        self.setCentralWidget(QWidget())
+        self.setCentralWidget(SplitLinesView(self._session, self._feature_model))
 
     # -- File menu slots -----------------------------------------------------
 
